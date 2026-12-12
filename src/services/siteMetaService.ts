@@ -1,5 +1,6 @@
 import type { Post } from '../types/Post.ts';
 import { getConfig } from '../shared/config.ts';
+import { LABELS_CATALOG_META_LABEL } from './labelsCatalogService.ts';
 
 /** Label used on the special site-meta post (also excluded from the feed). */
 export const AUTHOR_MAP_META_LABEL = 'NO_SHOW';
@@ -181,17 +182,28 @@ export function resolveAuthorLabel(raw: string, map: Record<string, string>): st
 }
 
 /**
- * True when the post is the site-meta post and must not appear in the feed.
+ * True when the post is a hidden meta/catalog post and must not appear in the feed.
+ * Excludes by configured post ids and by `NO_SHOW` / `LABELS_CATALOG` labels.
  */
-export function shouldExcludeFromFeed(post: Post, mapPostId: string): boolean {
+export function shouldExcludeFromFeed(
+    post: Post,
+    mapPostId: string,
+    catalogPostId = '',
+): boolean {
     if (mapPostId && post.id === mapPostId) return true;
+    if (catalogPostId && post.id === catalogPostId) return true;
     if (post.labels.includes(AUTHOR_MAP_META_LABEL)) return true;
+    if (post.labels.includes(LABELS_CATALOG_META_LABEL)) return true;
     return false;
 }
 
-/** Filters out the NO_SHOW / configured site-meta post from a batch. */
-export function filterFeedPosts(posts: Post[], mapPostId: string): Post[] {
-    return posts.filter((post) => !shouldExcludeFromFeed(post, mapPostId));
+/** Filters out NO_SHOW / labels-catalog / configured meta posts from a batch. */
+export function filterFeedPosts(
+    posts: Post[],
+    mapPostId: string,
+    catalogPostId = '',
+): Post[] {
+    return posts.filter((post) => !shouldExcludeFromFeed(post, mapPostId, catalogPostId));
 }
 
 /** SPA path for an AND label filter (`/?label=A&label=B`). */

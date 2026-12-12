@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { extractImageUrlsFromHtml } from '../shared/contentUtils';
 import { resolveAuthorLabel } from '../services/authorMapService';
+import { toFeedImageUrl } from '../shared/imageUtils';
 
 interface PostCardProps {
     post: Post;
@@ -125,6 +126,30 @@ export function PostCard({ post, onImageClick, authorMap = {} }: PostCardProps) 
             window.removeEventListener('pointerdown', onPointerDown);
         };
     }, [labelsOpen]);
+
+    /**
+     * Rewrite Blogger <img> src to a moderate feed size so cards do not pull
+     * full-resolution originals. Gallery click still uses raw HTML URLs and
+     * upgrades via toFullImageUrl in ImageModal.
+     */
+    useEffect(() => {
+        const contentDiv = contentRef.current;
+        if (!contentDiv) return;
+
+        const images = contentDiv.querySelectorAll('img');
+        images.forEach((img) => {
+            const current = img.getAttribute('src') || img.src;
+            if (!current) return;
+            const feedUrl = toFeedImageUrl(current);
+            if (feedUrl !== current) {
+                img.setAttribute('src', feedUrl);
+            }
+            // Drop srcset so the browser does not prefer a larger candidate.
+            if (img.hasAttribute('srcset')) {
+                img.removeAttribute('srcset');
+            }
+        });
+    }, [post.content]);
 
     /**
      * Delegated click listener on the content container.

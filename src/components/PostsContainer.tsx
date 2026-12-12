@@ -258,7 +258,7 @@ export function PostsContainer() {
             }
 
             const loadFn = getService(postSource);
-            const { AUTHOR_MAP_POST_ID } = await getConfig();
+            const { AUTHOR_MAP_POST_ID, LABELS_CATALOG_POST_ID } = await getConfig();
             // Local/sample sources cannot hit Blogger `/search`; keep paging and
             // filter client-side until we collect a batch (or run out of pages).
             const matched: Post[] = [];
@@ -271,8 +271,8 @@ export function PostsContainer() {
                 const labeled = (postSource === 'internal' && labels.length > 0 && !serverFiltered)
                     ? filterPostsByLabels(res.newPosts, labels)
                     : res.newPosts;
-                // Drop the author-map meta post (by id and/or NO_SHOW label).
-                const batch = filterFeedPosts(labeled, AUTHOR_MAP_POST_ID);
+                // Drop author-map / labels-catalog meta posts (by id and/or label).
+                const batch = filterFeedPosts(labeled, AUTHOR_MAP_POST_ID, LABELS_CATALOG_POST_ID);
                 matched.push(...batch);
                 if (serverFiltered || labels.length === 0 || matched.length > 0 || !res.nextUrl) {
                     break;

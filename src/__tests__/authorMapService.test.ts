@@ -125,6 +125,7 @@ describe('resolveAuthorLabel', () => {
 
 describe('shouldExcludeFromFeed / filterFeedPosts', () => {
     const mapId = '4732512091661955026';
+    const catalogId = '4732512091661955999';
 
     const makePost = (partial: Partial<Post>): Post => ({
         id: '1',
@@ -147,12 +148,32 @@ describe('shouldExcludeFromFeed / filterFeedPosts', () => {
         )).toBe(true);
     });
 
+    it('excludes labels catalog by id or LABELS_CATALOG label', () => {
+        expect(shouldExcludeFromFeed(
+            makePost({ id: catalogId }),
+            mapId,
+            catalogId,
+        )).toBe(true);
+        expect(shouldExcludeFromFeed(
+            makePost({ id: 'other', labels: ['LABELS_CATALOG'] }),
+            mapId,
+            catalogId,
+        )).toBe(true);
+        expect(shouldExcludeFromFeed(
+            makePost({ id: 'ok', labels: ['61'] }),
+            mapId,
+            catalogId,
+        )).toBe(false);
+    });
+
     it('filters a batch', () => {
         const posts = [
             makePost({ id: mapId, labels: ['NO_SHOW'] }),
             makePost({ id: '2', labels: ['61'] }),
             makePost({ id: '3', labels: ['NO_SHOW', 'FAV'] }),
+            makePost({ id: catalogId, labels: ['LABELS_CATALOG'] }),
+            makePost({ id: '4', labels: ['LABELS_CATALOG', 'FAV'] }),
         ];
-        expect(filterFeedPosts(posts, mapId).map((p) => p.id)).toEqual(['2']);
+        expect(filterFeedPosts(posts, mapId, catalogId).map((p) => p.id)).toEqual(['2']);
     });
 });

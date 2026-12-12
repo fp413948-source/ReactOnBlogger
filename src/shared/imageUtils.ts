@@ -1,40 +1,120 @@
 /** Matches common image file extensions at the end of a URL path. */
 const imageExtensions = /\.(jpg|jpeg|png|gif|webp|bmp|svg|ico)$/i;
 
+/** Path size token used by Blogger (`/s640/photo.jpg`). */
+const PATH_SIZE_SEGMENT = /^s\d+$/i;
+/** Path height token (`/h400/...`). */
+const PATH_H_SEGMENT = /^h\d+$/i;
+
+/** Moderate size for feed cards (enough for ~60vh contain). */
+export const FEED_IMAGE_SIZE = 640;
+/** Query-width used when the URL uses `=w…` style. */
+export const FEED_IMAGE_WIDTH = 800;
+
 /**
- * Strips the last two path segments from a Blogger-hosted image URL to request
- * the full-resolution version instead of a scaled thumbnail.
- *
- * Blogger serves resized images via URLs like:
- * ```
- * https://blogger.googleusercontent.com/img/b/…/s640/photo.jpg
- * ```
- * Removing `s640/photo.jpg` returns the original image. This works because
- * Blogger's CDN stores originals at the base path and generates thumbnails
- * by appending a size prefix and filename.
- *
- * Non-Blogger URLs and URLs that don't match the expected pattern are returned
- * unchanged, making this function safe to use on any image URL.
- *
- * @param url - The raw image URL from the post content.
- * @returns The preprocessed URL (unchanged if it is not a recognised Blogger pattern).
+ * Whether a gallery slide should attach a real `src` (nearby-first loading).
+ * Default radius `1` → current ± one neighbour (max 3 concurrent downloads).
  */
-export function preprocessBloggerImageUrl(url: string): string {
+export function isImageInLoadWindow(
+    index: number,
+    focusIndex: number,
+    radius = 1,
+): boolean {
+    return Math.abs(index - focusIndex) <= radius;
+}
+
+function isBloggerImageHost(hostname: string): boolean {
+    return hostname.includes('blogger.googleusercontent.com')
+        || hostname.includes('googleusercontent.com');
+}
+
+/**
+ * Full-resolution Blogger URL for the modal gallery.
+ * - Path style `/s640/photo.jpg` → strip size+filename (CDN original)
+ * - Theme-style `/h400` → `/h10000`, `=w300` → `=w10000`
+ */
+export function toFullImageUrl(url: string): string {
     try {
-        const urlObj = new URL(url);
-        if (urlObj.hostname.includes('blogger.googleusercontent.com') && urlObj.pathname.includes('/img/')) {
-            const segments = urlObj.pathname.split('/').filter(segment => segment.length > 0);
-            const lastSegment = segments[segments.length - 1];
-            // Only strip if the last segment looks like an image file
-            // (e.g., s640/photo.jpg) to avoid corrupting non-image paths.
-            if (imageExtensions.test(lastSegment)) {
-                const newSegments = segments.slice(0, -2);
-                urlObj.pathname = '/' + newSegments.join('/');
+        let normalized = url
+            .replace(/\/h\d+/gi, '/h10000')
+            .replace(/=w\d+/gi, '=w10000');
+
+        const urlObj = new URL(normalized);
+        if (!isBloggerImageHost(urlObj.hostname) || !urlObj.pathname.includes('/img/')) {
+            return normalized;
+        }
+
+        const segments = urlObj.pathname.split('/').filter((segment) => segment.length > 0);
+        const lastSegment = segments[segments.length - 1];
+        if (imageExtensions.test(lastSegment) && segments.length >= 2) {
+            const sizeSeg = segments[segments.length - 2];
+            if (PATH_SIZE_SEGMENT.test(sizeSeg) || PATH_H_SEGMENT.test(sizeSeg)) {
+                urlObj.pathname = `/${segments.slice(0, -2).join('/')}`;
                 return urlObj.toString();
             }
         }
+        return urlObj.toString();
     } catch {
         console.warn('Failed to parse URL:', url);
+        return url;
     }
-    return url;
+}
+
+/**
+ * Moderate-resolution Blogger URL for feed cards.
+ * Rewrites size tokens to s640 / w800 / h400; leaves non-Blogger URLs alone.
+ */
+export function toFeedImageUrl(url: string): string {
+    try {
+        const urlObj = new URL(url);
+        if (!isBloggerImageHost(urlObj.hostname)) {
+            return url;
+        }
+
+        // Query / fragment style: =w300-h200 → =w800
+        if (/=w\d+/i.test(urlObj.href)) {
+            return url
+                .replace(/=w\d+/gi, `=w${FEED_IMAGE_WIDTH}`)
+                .replace(/\/h\d+/gi, `/h${Math.round(FEED_IMAGE_SIZE * 0.625)}`);
+        }
+
+        if (!urlObj.pathname.includes('/img/')) {
+            return url.replace(/\/h\d+/gi, '/h400');
+        }
+
+        const segments = urlObj.pathname.split('/').filter((segment) => segment.length > 0);
+        const lastSegment = segments[segments.length - 1];
+
+        // …/s1200/photo.jpg → …/s640/photo.jpg
+        if (imageExtensions.test(lastSegment) && segments.length >= 2) {
+            const sizeIdx = segments.length - 2;
+            if (PATH_SIZE_SEGMENT.test(segments[sizeIdx])) {
+                segments[sizeIdx] = `s${FEED_IMAGE_SIZE}`;
+                urlObj.pathname = `/${segments.join('/')}`;
+                return urlObj.toString();
+            }
+            if (PATH_H_SEGMENT.test(segments[sizeIdx])) {
+                segments[sizeIdx] = 'h400';
+                urlObj.pathname = `/${segments.join('/')}`;
+                return urlObj.toString();
+            }
+        }
+
+        // Bare /h400 path tokens anywhere in the path
+        urlObj.pathname = urlObj.pathname.replace(/\/h\d+/gi, '/h400');
+        // Size-only segments without filename: /s1600/ → /s640/
+        urlObj.pathname = urlObj.pathname.replace(/\/s\d+(?=\/|$)/gi, `/s${FEED_IMAGE_SIZE}`);
+
+        return urlObj.toString();
+    } catch {
+        console.warn('Failed to parse URL:', url);
+        return url;
+    }
+}
+
+/**
+ * @deprecated Prefer `toFullImageUrl`. Kept for existing call sites/tests.
+ */
+export function preprocessBloggerImageUrl(url: string): string {
+    return toFullImageUrl(url);
 }

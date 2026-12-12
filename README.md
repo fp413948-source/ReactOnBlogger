@@ -5,6 +5,7 @@ A React SPA hosted inside a Blogger theme. Vite builds hashed JS/CSS; assets are
 ## Features
 
 - **Home (`/`)** — scrapes posts from a Blogger HTML page (`internal` source) with older-page pagination
+- **Labels (`/labels`)** — multi-select label picker from a hidden catalog post → `/?label=…` AND search
 - **Follow (`/source/external`)** — loads posts from followed blogs through a Google Apps Script proxy (Blogger API key stays server-side)
 - Virtualized feed, image gallery modal, collapsible nav
 
@@ -47,6 +48,8 @@ Optional Vite env overrides / `#HiddenEnv` keys:
 | `VITE_APPS_SCRIPT_URL` | Overrides `APPS_SCRIPT_URL` from `hiddenEnv.json` |
 | `VITE_AUTHOR_MAP_URL` / `AUTHOR_MAP_URL` | Permalink of the `NO_SHOW` post with `#author_details_json` (numeric label → author name) |
 | `VITE_AUTHOR_MAP_POST_ID` / `AUTHOR_MAP_POST_ID` | That post’s Blogger id — excluded from the feed (label `NO_SHOW` is also excluded) |
+| `VITE_LABELS_CATALOG_URL` / `LABELS_CATALOG_URL` | Permalink of the labels-catalog post with `#labels_catalog_json` |
+| `VITE_LABELS_CATALOG_POST_ID` / `LABELS_CATALOG_POST_ID` | That post’s Blogger id — excluded from the feed (label `LABELS_CATALOG` is also excluded) |
 
 In production, the same values are injected into a `#HiddenEnv` element in the Blogger theme (`data-info` JSON). Nothing secret belongs there — only public URLs.
 
@@ -66,7 +69,22 @@ Site-meta post body (`#author_details_json`) is structured JSON:
 
 `authors` drive first-label display names; `nav` fills the FAV / NEW / Type dropdowns in the top bar (`/?label=…` AND filters). A legacy flat `{ "61": "Name" }` document is still accepted for authors only.
 
-**Local / offline:** `npm run dev` defaults the feed to `examplePostSource.html` and site meta to [`public/exampleAuthorMap.html`](public/exampleAuthorMap.html). Override with `VITE_AUTHOR_MAP_URL` only when you want the live Blogger post.
+Labels catalog post body (`#labels_catalog_json`):
+
+```json
+{
+  "updated": "2026-12-12",
+  "labels": [
+    { "name": "Pixiv", "count": 120 },
+    { "name": "FAV", "count": 80 },
+    { "name": "61", "count": 4 }
+  ]
+}
+```
+
+The `/labels` page multi-selects from this list and navigates to `/?label=A&label=B`. Numeric `name` values show author display names when mapped.
+
+**Local / offline:** `npm run dev` defaults the feed to `examplePostSource.html`, site meta to [`public/exampleAuthorMap.html`](public/exampleAuthorMap.html), and the labels catalog to [`public/exampleLabelsCatalog.html`](public/exampleLabelsCatalog.html). Override with `VITE_AUTHOR_MAP_URL` / `VITE_LABELS_CATALOG_URL` only when you want the live Blogger posts.
 
 ## Architecture
 
@@ -111,7 +129,7 @@ npm run complete-deploy
 
 1. Build writes hashed `index.*.js` / `index.*.css` and `dist/version.json`.
 2. `git-deploy` pushes an asset commit, then a pointer commit whose `version.json` names that asset commit SHA.
-3. Purges `https://purge.jsdelivr.net/gh/ptova/ReactOnBlogger@svil/dist/version.json` so the branch pointer flips immediately.
+3. Purges `https://purge.jsdelivr.net/gh/fp413948-source/ReactOnBlogger@svil/dist/version.json` so the branch pointer flips immediately.
 
 No theme edit and no Google session cookies are required for day-to-day app releases.
 

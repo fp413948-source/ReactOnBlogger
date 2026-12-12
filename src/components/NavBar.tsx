@@ -14,6 +14,7 @@ const EMPTY_NAV: SiteNav = { fav: [], new: [], type: [] };
  * Top navigation bar:
  * - Brand / Home → `/` with feed reset
  * - Curated FAV / NEW / Type dropdowns from the NO_SHOW site-meta post
+ * - Labels → `/labels` multi-select picker
  * - Follow → `/source/external`
  *
  * Dropdown menus are portaled to `document.body` so they are not clipped by
@@ -58,6 +59,12 @@ export function NavBar() {
                 <NavDropdown label="FAV" items={nav.fav} />
                 <NavDropdown label="NEW" items={nav.new} />
                 <NavDropdown label="Type" items={nav.type} />
+                <Link
+                    to="/labels"
+                    className="no-underline text-white px-3 py-2 rounded-lg hover:bg-white/10 transition-colors"
+                >
+                    Labels
+                </Link>
                 <Link
                     to="/source/external"
                     className="no-underline text-white px-3 py-2 rounded-lg hover:bg-white/10 transition-colors"

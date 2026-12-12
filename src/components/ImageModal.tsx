@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent, UIEvent } from 'react';
-import { preprocessBloggerImageUrl } from '../shared/imageUtils';
+import { isImageInLoadWindow, toFullImageUrl } from '../shared/imageUtils';
+
+/** How many neighbours on each side of the focused slide get a real `src`. */
+const GALLERY_LOAD_RADIUS = 1;
 
 interface ImageModalProps {
     /** All image URLs from the post that was clicked. */
@@ -37,8 +40,10 @@ function ImagePlaceholder({ size }: { size: number }) {
 /**
  * Image wrapper that keeps a full-slide footprint while loading so mobile
  * scroll-snap does not jump when the bitmap arrives.
+ * When `src` is null the slide stays empty (no network request) — used for
+ * gallery slides outside the nearby load window.
  */
-function ImageWithPlaceholder({ src, alt }: { src: string; alt: string }) {
+function ImageWithPlaceholder({ src, alt }: { src: string | null; alt: string }) {
     const [loaded, setLoaded] = useState(false);
 
     useEffect(() => {
@@ -56,24 +61,26 @@ function ImageWithPlaceholder({ src, alt }: { src: string; alt: string }) {
                 justifyContent: 'center',
             }}
         >
-            {!loaded && <ImagePlaceholder size={48} />}
-            <img
-                src={src}
-                alt={alt}
-                onLoad={() => setLoaded(true)}
-                draggable={false}
-                style={{
-                    maxWidth: '95%',
-                    maxHeight: '90%',
-                    width: 'auto',
-                    height: 'auto',
-                    objectFit: 'contain',
-                    borderRadius: '0.5rem',
-                    boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-                    opacity: loaded ? 1 : 0,
-                    transition: 'opacity 0.15s ease-out',
-                }}
-            />
+            {(!src || !loaded) && <ImagePlaceholder size={48} />}
+            {src ? (
+                <img
+                    src={src}
+                    alt={alt}
+                    onLoad={() => setLoaded(true)}
+                    draggable={false}
+                    style={{
+                        maxWidth: '95%',
+                        maxHeight: '90%',
+                        width: 'auto',
+                        height: 'auto',
+                        objectFit: 'contain',
+                        borderRadius: '0.5rem',
+                        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+                        opacity: loaded ? 1 : 0,
+                        transition: 'opacity 0.15s ease-out',
+                    }}
+                />
+            ) : null}
         </div>
     );
 }
@@ -266,10 +273,11 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
                 }}
             >
                 {imageUrls.map((imageUrl, index) => {
-                    const processedUrl = preprocessBloggerImageUrl(imageUrl);
+                    const inWindow = isImageInLoadWindow(index, currentFocusIndex, GALLERY_LOAD_RADIUS);
+                    const processedUrl = inWindow ? toFullImageUrl(imageUrl) : null;
                     return (
                         <div
-                            key={`${processedUrl}-${index}`}
+                            key={`${imageUrl}-${index}`}
                             data-image-index={index}
                             style={{
                                 height: '100%',

@@ -7,6 +7,7 @@
  * - CollapsibleHeader wraps the NavBar so it auto-hides on scroll-down.
  * - Routes maps URL paths to page components:
  *   • "/" → PostsContainer using the default (internal) source.
+ *   • "/labels" → LabelsSearchPage multi-select catalog picker.
  *   • "/source/:sourceType" → PostsContainer with a dynamic source
  *     (e.g., "external" triggers the Apps Script proxy).
  *
@@ -16,6 +17,7 @@
  */
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { PostsContainer } from './components/PostsContainer';
+import { LabelsSearchPage } from './components/LabelsSearchPage';
 import { CollapsibleHeader } from './components/CollapsibleHeader';
 import { NavBar } from './components/NavBar';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -38,6 +40,7 @@ function App() {
                         </CollapsibleHeader>
                         <Routes>
                             <Route path="/" element={<PostsContainer />} />
+                            <Route path="/labels" element={<LabelsSearchPage />} />
                             <Route path="/source/:sourceType" element={<PostsContainer />} />
                         </Routes>
                     </div>

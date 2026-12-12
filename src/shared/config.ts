@@ -24,6 +24,16 @@ export interface Config {
      * Empty disables id-based exclusion (label `NO_SHOW` still filters).
      */
     AUTHOR_MAP_POST_ID: string;
+    /**
+     * Permalink of the labels-catalog post (`#labels_catalog_json`).
+     * Empty disables the `/labels` catalog fetch.
+     */
+    LABELS_CATALOG_URL: string;
+    /**
+     * Blogger post id of the labels catalog; excluded from the feed.
+     * Label `LABELS_CATALOG` is also excluded.
+     */
+    LABELS_CATALOG_POST_ID: string;
 }
 
 /** Cached config to avoid re-parsing on every getConfig() call. */
@@ -60,6 +70,14 @@ async function loadConfig(): Promise<Config> {
                 import.meta.env.VITE_AUTHOR_MAP_POST_ID
                 || file['AUTHOR_MAP_POST_ID']
                 || '4732512091661955026',
+            LABELS_CATALOG_URL:
+                import.meta.env.VITE_LABELS_CATALOG_URL
+                || file['LABELS_CATALOG_URL']
+                || 'exampleLabelsCatalog.html',
+            LABELS_CATALOG_POST_ID:
+                import.meta.env.VITE_LABELS_CATALOG_POST_ID
+                || file['LABELS_CATALOG_POST_ID']
+                || '4732512091661955999',
         };
     }
 
@@ -75,6 +93,8 @@ async function loadConfig(): Promise<Config> {
         AUTHOR_MAP_URL: parsed.AUTHOR_MAP_URL
             || 'https://prova223112.blogspot.com/2026/12/noshow.html',
         AUTHOR_MAP_POST_ID: parsed.AUTHOR_MAP_POST_ID || '4732512091661955026',
+        LABELS_CATALOG_URL: parsed.LABELS_CATALOG_URL ?? '',
+        LABELS_CATALOG_POST_ID: parsed.LABELS_CATALOG_POST_ID ?? '',
     };
 }
 

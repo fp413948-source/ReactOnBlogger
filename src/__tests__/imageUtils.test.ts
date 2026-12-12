@@ -1,30 +1,86 @@
 import { describe, it, expect } from 'vitest';
-import { preprocessBloggerImageUrl } from '../shared/imageUtils';
+import {
+    FEED_IMAGE_SIZE,
+    FEED_IMAGE_WIDTH,
+    isImageInLoadWindow,
+    preprocessBloggerImageUrl,
+    toFeedImageUrl,
+    toFullImageUrl,
+} from '../shared/imageUtils';
 
-describe('preprocessBloggerImageUrl', () => {
+describe('toFullImageUrl / preprocessBloggerImageUrl', () => {
     it('removes last two path segments from blogger image URLs', () => {
         const url = 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiqD/s640/photo.jpg';
-        const result = preprocessBloggerImageUrl(url);
+        const result = toFullImageUrl(url);
         expect(result).toBe('https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiqD');
+        expect(preprocessBloggerImageUrl(url)).toBe(result);
     });
 
-    it('returns original URL for non-blogger URLs', () => {
+    it('upgrades theme-style h400 and =w300 tokens', () => {
+        expect(toFullImageUrl('https://example.com/x/h400/y.jpg').includes('/h10000/')).toBe(true);
+        expect(toFullImageUrl('https://lh3.googleusercontent.com/img/abc=w300-h200')).toContain(`=w10000`);
+    });
+
+    it('returns original URL for non-blogger URLs without size tokens', () => {
         const url = 'https://example.com/image.jpg';
-        expect(preprocessBloggerImageUrl(url)).toBe(url);
+        expect(toFullImageUrl(url)).toBe(url);
     });
 
     it('returns original URL for blogger URLs without image extension in last segment', () => {
         const url = 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/data';
-        expect(preprocessBloggerImageUrl(url)).toBe(url);
+        expect(toFullImageUrl(url)).toBe(url);
     });
 
     it('handles uppercase image extensions', () => {
         const url = 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiqD/s640/photo.JPG';
-        const result = preprocessBloggerImageUrl(url);
-        expect(result).toBe('https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiqD');
+        expect(toFullImageUrl(url)).toBe('https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiqD');
     });
 
     it('returns original URL on malformed input', () => {
-        expect(preprocessBloggerImageUrl('not-a-url')).toBe('not-a-url');
+        expect(toFullImageUrl('not-a-url')).toBe('not-a-url');
+    });
+});
+
+describe('toFeedImageUrl', () => {
+    it('rewrites path size segments to s640', () => {
+        const url = 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiqD/s1600/photo.jpg';
+        expect(toFeedImageUrl(url)).toBe(
+            `https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiqD/s${FEED_IMAGE_SIZE}/photo.jpg`,
+        );
+    });
+
+    it('rewrites =w… query widths to the feed width', () => {
+        const url = 'https://lh3.googleusercontent.com/img/abc=w300-h200';
+        expect(toFeedImageUrl(url)).toContain(`=w${FEED_IMAGE_WIDTH}`);
+    });
+
+    it('rewrites /h400-style path tokens to h400', () => {
+        const url = 'https://blogger.googleusercontent.com/img/b/x/h1200/y';
+        expect(toFeedImageUrl(url)).toContain('/h400/');
+    });
+
+    it('leaves non-blogger URLs unchanged', () => {
+        const url = 'https://example.com/image.jpg';
+        expect(toFeedImageUrl(url)).toBe(url);
+    });
+
+    it('returns original URL on malformed input', () => {
+        expect(toFeedImageUrl('not-a-url')).toBe('not-a-url');
+    });
+});
+
+describe('isImageInLoadWindow', () => {
+    it('includes the focused slide and neighbours within radius', () => {
+        expect(isImageInLoadWindow(2, 2, 1)).toBe(true);
+        expect(isImageInLoadWindow(1, 2, 1)).toBe(true);
+        expect(isImageInLoadWindow(3, 2, 1)).toBe(true);
+        expect(isImageInLoadWindow(0, 2, 1)).toBe(false);
+        expect(isImageInLoadWindow(4, 2, 1)).toBe(false);
+    });
+
+    it('defaults radius to 1', () => {
+        expect(isImageInLoadWindow(0, 0)).toBe(true);
+        expect(isImageInLoadWindow(1, 0)).toBe(true);
+        expect(isImageInLoadWindow(2, 0)).toBe(false);
     });
 });

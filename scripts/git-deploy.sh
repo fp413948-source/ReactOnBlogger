@@ -15,7 +15,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 VERSION_FILE="dist/version.json"
-PURGE_URL="https://purge.jsdelivr.net/gh/ptova/ReactOnBlogger@svil/dist/version.json"
+PURGE_URL="https://purge.jsdelivr.net/gh/fp413948-source/ReactOnBlogger@svil/dist/version.json"
 
 set_version_commit() {
   local commit="$1"
@@ -75,4 +75,4 @@ if [[ "$purge_status" != "200" && "$purge_status" != "201" && "$purge_status" !=
   exit 1
 fi
 echo "Purge ok (HTTP $purge_status)."
-echo "Pointer: https://cdn.jsdelivr.net/gh/ptova/ReactOnBlogger@svil/dist/version.json"
+echo "Pointer: https://cdn.jsdelivr.net/gh/fp413948-source/ReactOnBlogger@svil/dist/version.json"
