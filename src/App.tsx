@@ -21,11 +21,13 @@ import { LabelsSearchPage } from './components/LabelsSearchPage';
 import { CollapsibleHeader } from './components/CollapsibleHeader';
 import { NavBar } from './components/NavBar';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ScrollToTop } from './components/ScrollToTop';
 
 function App() {
     return (
         <ErrorBoundary>
             <BrowserRouter>
+                <ScrollToTop />
                 <div className="app-shell">
                     <div className="app-shell__inner">
                         <CollapsibleHeader>
