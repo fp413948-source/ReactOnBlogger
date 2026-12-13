@@ -5,6 +5,8 @@ const imageExtensions = /\.(jpg|jpeg|png|gif|webp|bmp|svg|ico)$/i;
 const PATH_SIZE_SEGMENT = /^s\d+$/i;
 /** Path height token (`/h400/...`). */
 const PATH_H_SEGMENT = /^h\d+$/i;
+/** Path width token (`/w10000/` — lh3.googleusercontent.com style). */
+const PATH_W_SEGMENT = /^w\d+$/i;
 
 /** Moderate size for feed cards (enough for ~60vh contain). */
 export const FEED_IMAGE_SIZE = 640;
@@ -37,10 +39,15 @@ export function toFullImageUrl(url: string): string {
     try {
         let normalized = url
             .replace(/\/h\d+/gi, '/h10000')
+            .replace(/\/w\d+(?=\/|$)/gi, '/w10000')
             .replace(/=w\d+/gi, '=w10000');
 
         const urlObj = new URL(normalized);
-        if (!isBloggerImageHost(urlObj.hostname) || !urlObj.pathname.includes('/img/')) {
+        if (!isBloggerImageHost(urlObj.hostname)) {
+            return normalized;
+        }
+        // Non-/img/ hosts (e.g. lh3 …/w10000/) are done after the path w/h rewrite above.
+        if (!urlObj.pathname.includes('/img/')) {
             return normalized;
         }
 
@@ -48,7 +55,11 @@ export function toFullImageUrl(url: string): string {
         const lastSegment = segments[segments.length - 1];
         if (imageExtensions.test(lastSegment) && segments.length >= 2) {
             const sizeSeg = segments[segments.length - 2];
-            if (PATH_SIZE_SEGMENT.test(sizeSeg) || PATH_H_SEGMENT.test(sizeSeg)) {
+            if (
+                PATH_SIZE_SEGMENT.test(sizeSeg)
+                || PATH_H_SEGMENT.test(sizeSeg)
+                || PATH_W_SEGMENT.test(sizeSeg)
+            ) {
                 urlObj.pathname = `/${segments.slice(0, -2).join('/')}`;
                 return urlObj.toString();
             }
@@ -75,11 +86,15 @@ export function toFeedImageUrl(url: string): string {
         if (/=w\d+/i.test(urlObj.href)) {
             return url
                 .replace(/=w\d+/gi, `=w${FEED_IMAGE_WIDTH}`)
-                .replace(/\/h\d+/gi, `/h${Math.round(FEED_IMAGE_SIZE * 0.625)}`);
+                .replace(/\/h\d+/gi, `/h${Math.round(FEED_IMAGE_SIZE * 0.625)}`)
+                .replace(/\/w\d+(?=\/|$)/gi, `/w${FEED_IMAGE_WIDTH}`);
         }
 
+        // lh3-style paths often have no `/img/` — only `/w10000/` (or /h…) size tokens.
         if (!urlObj.pathname.includes('/img/')) {
-            return url.replace(/\/h\d+/gi, '/h400');
+            return url
+                .replace(/\/w\d+(?=\/|$)/gi, `/w${FEED_IMAGE_WIDTH}`)
+                .replace(/\/h\d+/gi, '/h400');
         }
 
         const segments = urlObj.pathname.split('/').filter((segment) => segment.length > 0);
@@ -98,10 +113,16 @@ export function toFeedImageUrl(url: string): string {
                 urlObj.pathname = `/${segments.join('/')}`;
                 return urlObj.toString();
             }
+            if (PATH_W_SEGMENT.test(segments[sizeIdx])) {
+                segments[sizeIdx] = `w${FEED_IMAGE_WIDTH}`;
+                urlObj.pathname = `/${segments.join('/')}`;
+                return urlObj.toString();
+            }
         }
 
-        // Bare /h400 path tokens anywhere in the path
+        // Bare size tokens anywhere in the path
         urlObj.pathname = urlObj.pathname.replace(/\/h\d+/gi, '/h400');
+        urlObj.pathname = urlObj.pathname.replace(/\/w\d+(?=\/|$)/gi, `/w${FEED_IMAGE_WIDTH}`);
         // Size-only segments without filename: /s1600/ → /s640/
         urlObj.pathname = urlObj.pathname.replace(/\/s\d+(?=\/|$)/gi, `/s${FEED_IMAGE_SIZE}`);
 
@@ -110,6 +131,28 @@ export function toFeedImageUrl(url: string): string {
         console.warn('Failed to parse URL:', url);
         return url;
     }
+}
+
+/**
+ * Rewrite every `<img src>` in post HTML to a feed-sized URL and drop `srcset`.
+ * Prefer this at render time so the first paint never requests `/w10000/` originals.
+ */
+export function rewriteFeedImagesInHtml(html: string): string {
+    if (!html || !/<img\b/i.test(html)) return html;
+
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('img').forEach((img) => {
+        const current = img.getAttribute('src');
+        if (!current) return;
+        const feedUrl = toFeedImageUrl(current);
+        if (feedUrl !== current) {
+            img.setAttribute('src', feedUrl);
+        }
+        if (img.hasAttribute('srcset')) {
+            img.removeAttribute('srcset');
+        }
+    });
+    return doc.body.innerHTML;
 }
 
 /**

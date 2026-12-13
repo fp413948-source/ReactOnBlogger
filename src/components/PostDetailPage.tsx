@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { Post } from '../types/Post.ts';
 import { extractImageUrlsFromHtml, extractTotImmagini } from '../shared/contentUtils.ts';
-import { toFeedImageUrl } from '../shared/imageUtils.ts';
+import { rewriteFeedImagesInHtml } from '../shared/imageUtils.ts';
 import { getMappedAuthor } from '../services/authorMapService.ts';
 import { authorsToMap, getSiteMeta } from '../services/siteMetaService.ts';
 import { getCachedPost, rememberPosts } from '../services/postSessionCache.ts';
@@ -66,10 +66,13 @@ export function PostDetailPage() {
         [decodedId, locationState?.post],
     );
 
-    const { content: bodyHtml, totImmagini } = useMemo(
-        () => extractTotImmagini(post?.content ?? ''),
-        [post?.content],
-    );
+    const { content: bodyHtml, totImmagini } = useMemo(() => {
+        const extracted = extractTotImmagini(post?.content ?? '');
+        return {
+            content: rewriteFeedImagesInHtml(extracted.content),
+            totImmagini: extracted.totImmagini,
+        };
+    }, [post?.content]);
 
     const [authorMap, setAuthorMap] = useState<Record<string, string>>({});
     const author = useMemo(
@@ -129,24 +132,6 @@ export function PostDetailPage() {
         galleryUrlsRef.current = null;
         setModalImageUrl(null);
     }, [searchParams]);
-
-    useEffect(() => {
-        const contentDiv = contentRef.current;
-        if (!contentDiv || !post) return;
-
-        const images = contentDiv.querySelectorAll('img');
-        images.forEach((img) => {
-            const current = img.getAttribute('src') || img.src;
-            if (!current) return;
-            const feedUrl = toFeedImageUrl(current);
-            if (feedUrl !== current) {
-                img.setAttribute('src', feedUrl);
-            }
-            if (img.hasAttribute('srcset')) {
-                img.removeAttribute('srcset');
-            }
-        });
-    }, [bodyHtml, post]);
 
     useEffect(() => {
         const contentDiv = contentRef.current;

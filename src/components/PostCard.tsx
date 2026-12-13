@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { extractImageUrlsFromHtml, extractTotImmagini } from '../shared/contentUtils';
 import { getMappedAuthor } from '../services/authorMapService';
-import { toFeedImageUrl } from '../shared/imageUtils';
+import { rewriteFeedImagesInHtml } from '../shared/imageUtils';
 import {
     dateStyles,
     feedArticleStyles,
@@ -49,10 +49,13 @@ export function PostCard({ post, onImageClick, authorMap = {} }: PostCardProps) 
     const [overflows, setOverflows] = useState(false);
     /** Overlay popup listing every label when + is clicked. */
     const [labelsOpen, setLabelsOpen] = useState(false);
-    const { content: bodyHtml, totImmagini } = useMemo(
-        () => extractTotImmagini(post.content),
-        [post.content],
-    );
+    const { content: bodyHtml, totImmagini } = useMemo(() => {
+        const extracted = extractTotImmagini(post.content);
+        return {
+            content: rewriteFeedImagesInHtml(extracted.content),
+            totImmagini: extracted.totImmagini,
+        };
+    }, [post.content]);
     const author = useMemo(
         () => getMappedAuthor(post.labels, authorMap),
         [post.labels, authorMap],
@@ -105,30 +108,6 @@ export function PostCard({ post, onImageClick, authorMap = {} }: PostCardProps) 
             window.removeEventListener('pointerdown', onPointerDown);
         };
     }, [labelsOpen]);
-
-    /**
-     * Rewrite Blogger <img> src to a moderate feed size so cards do not pull
-     * full-resolution originals. Gallery click still uses raw HTML URLs and
-     * upgrades via toFullImageUrl in ImageModal.
-     */
-    useEffect(() => {
-        const contentDiv = contentRef.current;
-        if (!contentDiv) return;
-
-        const images = contentDiv.querySelectorAll('img');
-        images.forEach((img) => {
-            const current = img.getAttribute('src') || img.src;
-            if (!current) return;
-            const feedUrl = toFeedImageUrl(current);
-            if (feedUrl !== current) {
-                img.setAttribute('src', feedUrl);
-            }
-            // Drop srcset so the browser does not prefer a larger candidate.
-            if (img.hasAttribute('srcset')) {
-                img.removeAttribute('srcset');
-            }
-        });
-    }, [bodyHtml]);
 
     /**
      * Delegated click listener on the content container.

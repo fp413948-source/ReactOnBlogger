@@ -6,6 +6,7 @@ import {
     preprocessBloggerImageUrl,
     toFeedImageUrl,
     toFullImageUrl,
+    rewriteFeedImagesInHtml,
 } from '../shared/imageUtils';
 
 describe('toFullImageUrl / preprocessBloggerImageUrl', () => {
@@ -59,6 +60,13 @@ describe('toFeedImageUrl', () => {
         expect(toFeedImageUrl(url)).toContain('/h400/');
     });
 
+    it('rewrites lh3 /w10000/ path tokens (no /img/) to feed width', () => {
+        const url =
+            'https://lh3.googleusercontent.com/-hCdAbLDVdIE/ax0Shz3f3HI/AAAAAAALmug/8BBQFYsLjUI7L9-3qmhg8_yzFI5BT5EigCNcBGAsYHQ/w10000/';
+        expect(toFeedImageUrl(url)).toContain(`/w${FEED_IMAGE_WIDTH}/`);
+        expect(toFeedImageUrl(url)).not.toContain('/w10000/');
+    });
+
     it('leaves non-blogger URLs unchanged', () => {
         const url = 'https://example.com/image.jpg';
         expect(toFeedImageUrl(url)).toBe(url);
@@ -66,6 +74,16 @@ describe('toFeedImageUrl', () => {
 
     it('returns original URL on malformed input', () => {
         expect(toFeedImageUrl('not-a-url')).toBe('not-a-url');
+    });
+});
+
+describe('rewriteFeedImagesInHtml', () => {
+    it('rewrites img src w10000 tokens inside HTML before paint', () => {
+        const html =
+            '<div class="separator"><img src="https://lh3.googleusercontent.com/-x/y/z/w10000/" width="400"></div>';
+        const out = rewriteFeedImagesInHtml(html);
+        expect(out).toContain(`/w${FEED_IMAGE_WIDTH}/`);
+        expect(out).not.toContain('/w10000/');
     });
 });
 
