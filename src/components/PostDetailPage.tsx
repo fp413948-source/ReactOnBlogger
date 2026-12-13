@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { Post } from '../types/Post.ts';
 import { extractImageUrlsFromHtml, extractTotImmagini } from '../shared/contentUtils.ts';
-import { rewriteFeedImagesInHtml } from '../shared/imageUtils.ts';
+import { rewriteFeedImagesInHtml, rewriteFeedIframesInHtml } from '../shared/imageUtils.ts';
 import { getMappedAuthor } from '../services/authorMapService.ts';
 import { authorsToMap, getSiteMeta } from '../services/siteMetaService.ts';
 import { getCachedPost, rememberPosts } from '../services/postSessionCache.ts';
@@ -69,7 +69,7 @@ export function PostDetailPage() {
     const { content: bodyHtml, totImmagini } = useMemo(() => {
         const extracted = extractTotImmagini(post?.content ?? '');
         return {
-            content: rewriteFeedImagesInHtml(extracted.content),
+            content: rewriteFeedIframesInHtml(rewriteFeedImagesInHtml(extracted.content)),
             totImmagini: extracted.totImmagini,
         };
     }, [post?.content]);

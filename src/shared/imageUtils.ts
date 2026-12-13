@@ -156,6 +156,31 @@ export function rewriteFeedImagesInHtml(html: string): string {
 }
 
 /**
+ * Make Blogger (and other) embeds fill the card: drop fixed width/height attrs,
+ * set an aspect-ratio (attrs when sane, else 16/9).
+ */
+export function rewriteFeedIframesInHtml(html: string): string {
+    if (!html || !/<iframe\b/i.test(html)) return html;
+
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('iframe').forEach((iframe) => {
+        const w = Number.parseInt(iframe.getAttribute('width') || '', 10);
+        const h = Number.parseInt(iframe.getAttribute('height') || '', 10);
+        const ratio = w > 0 && h > 0 ? h / w : NaN;
+        // Extremely wide Blogger chrome sizes (e.g. 1000×320) read as a tiny strip;
+        // fall back to 16/9 so the player can use vertical space.
+        const aspect = Number.isFinite(ratio) && ratio >= 0.4 && ratio <= 1
+            ? `${w} / ${h}`
+            : '16 / 9';
+        iframe.style.aspectRatio = aspect;
+        iframe.removeAttribute('width');
+        iframe.removeAttribute('height');
+    });
+
+    return doc.body.innerHTML;
+}
+
+/**
  * @deprecated Prefer `toFullImageUrl`. Kept for existing call sites/tests.
  */
 export function preprocessBloggerImageUrl(url: string): string {

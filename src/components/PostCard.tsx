@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { extractImageUrlsFromHtml, extractTotImmagini } from '../shared/contentUtils';
 import { getMappedAuthor } from '../services/authorMapService';
-import { rewriteFeedImagesInHtml } from '../shared/imageUtils';
+import { rewriteFeedImagesInHtml, rewriteFeedIframesInHtml } from '../shared/imageUtils';
 import {
     dateStyles,
     feedArticleStyles,
@@ -52,7 +52,7 @@ export function PostCard({ post, onImageClick, authorMap = {} }: PostCardProps) 
     const { content: bodyHtml, totImmagini } = useMemo(() => {
         const extracted = extractTotImmagini(post.content);
         return {
-            content: rewriteFeedImagesInHtml(extracted.content),
+            content: rewriteFeedIframesInHtml(rewriteFeedImagesInHtml(extracted.content)),
             totImmagini: extracted.totImmagini,
         };
     }, [post.content]);

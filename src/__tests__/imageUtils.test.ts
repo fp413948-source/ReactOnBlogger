@@ -7,6 +7,7 @@ import {
     toFeedImageUrl,
     toFullImageUrl,
     rewriteFeedImagesInHtml,
+    rewriteFeedIframesInHtml,
 } from '../shared/imageUtils';
 
 describe('toFullImageUrl / preprocessBloggerImageUrl', () => {
@@ -84,6 +85,17 @@ describe('rewriteFeedImagesInHtml', () => {
         const out = rewriteFeedImagesInHtml(html);
         expect(out).toContain(`/w${FEED_IMAGE_WIDTH}/`);
         expect(out).not.toContain('/w10000/');
+    });
+});
+
+describe('rewriteFeedIframesInHtml', () => {
+    it('sets 16/9 when Blogger size attrs are an extreme wide strip', () => {
+        const html =
+            '<iframe class="b-hbp-video" width="1000" height="320" src="https://www.blogger.com/video.g?token=abc&origin=x.blogspot.com"></iframe>';
+        const out = rewriteFeedIframesInHtml(html);
+        expect(out).toMatch(/aspect-ratio:\s*16\s*\/\s*9/i);
+        expect(out).not.toMatch(/width="1000"/);
+        expect(out).not.toMatch(/height="320"/);
     });
 });
 

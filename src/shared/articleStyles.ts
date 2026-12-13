@@ -116,14 +116,15 @@ const detailImageStyles = [
     '[&_img]:!object-contain', '[&_img]:!rounded-ink', '[&_img]:!my-4',
 ].join(' ');
 
+/** Full-width contain: fill prose width, cap height; aspect-ratio set in HTML rewrite. */
 const feedVideoStyles = [
-    '[&_iframe]:!max-w-full', '[&_iframe]:!max-h-[60vh]', '[&_iframe]:!min-h-0',
-    '[&_iframe]:!w-auto', '[&_iframe]:!rounded-ink',
+    '[&_iframe]:!w-full', '[&_iframe]:!max-w-full', '[&_iframe]:!h-auto',
+    '[&_iframe]:!max-h-[60vh]', '[&_iframe]:!rounded-ink',
 ].join(' ');
 
 const detailVideoStyles = [
-    '[&_iframe]:!max-w-full', '[&_iframe]:!max-h-[70vh]', '[&_iframe]:!min-h-0',
-    '[&_iframe]:!w-auto', '[&_iframe]:!rounded-ink',
+    '[&_iframe]:!w-full', '[&_iframe]:!max-w-full', '[&_iframe]:!h-auto',
+    '[&_iframe]:!max-h-[70vh]', '[&_iframe]:!rounded-ink',
 ].join(' ');
 
 export const feedProseStyles = [
