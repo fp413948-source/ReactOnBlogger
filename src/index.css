@@ -1,12 +1,8 @@
 /**
- * Global styles and design tokens.
+ * Global styles and ink-noir design tokens.
  *
- * Tailwind directives are injected first so that utility classes take
- * precedence over the custom properties defined below.
- *
- * Design tokens (--text, --bg, --accent, etc.) follow a CSS custom
- * property pattern so they can be overridden per-theme. Dark-mode
- * values are applied via `prefers-color-scheme` media query.
+ * Canvas: near-black. Type: cream. Accent: copper (links / focus / active).
+ * Components should prefer var(--*) / Tailwind theme aliases over hardcodes.
  */
 
 @tailwind base;
@@ -14,26 +10,37 @@
 @tailwind utilities;
 
 :root {
-    --text: #6b6375;
-    --text-h: #08060d;
-    --bg: #fff;
-    --border: #e5e4e7;
-    --code-bg: #f4f3ec;
-    --accent: #aa3bff;
-    --accent-bg: rgba(170, 59, 255, 0.1);
-    --accent-border: rgba(170, 59, 255, 0.5);
-    --social-bg: rgba(244, 243, 236, 0.5);
-    --shadow: rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+    --bg: #0c0b0a;
+    --bg-elevated: #141210;
+    --bg-panel: #1a1816;
+    --text: #e8e2d6;
+    --text-muted: #9a9388;
+    --text-faint: #6e685f;
+    --border: #2e2a26;
+    --border-strong: #3f3933;
+    --accent: #d4783a;
+    --accent-hover: #e89152;
+    --accent-muted: rgba(212, 120, 58, 0.18);
+    --focus-ring: rgba(212, 120, 58, 0.55);
+    --overlay: rgba(8, 7, 6, 0.92);
 
-    --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-    --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+    --sans: 'Source Sans 3', ui-sans-serif, sans-serif;
+    --heading: 'Fraunces', ui-serif, Georgia, serif;
     --mono: ui-monospace, Consolas, monospace;
 
-    font: 18px/145% var(--sans);
-    letter-spacing: 0.18px;
-    color-scheme: light dark;
+    /* Shared with sticky chrome so opaque headers match the page atmosphere. */
+    --page-atmosphere:
+        radial-gradient(ellipse 120% 80% at 50% -10%, rgba(212, 120, 58, 0.07), transparent 55%),
+        radial-gradient(ellipse 90% 60% at 100% 100%, rgba(80, 60, 40, 0.12), transparent 50%),
+        radial-gradient(ellipse 70% 50% at 0% 80%, rgba(40, 50, 60, 0.08), transparent 45%);
+    --page-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+
+    font: 17px/150% var(--sans);
+    letter-spacing: 0.01em;
+    color-scheme: dark;
     color: var(--text);
-    background: var(--bg);
+    background-color: var(--bg);
     font-synthesis: none;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
@@ -44,77 +51,123 @@
     }
 }
 
-/* Dark-mode overrides: activated when the OS/browser reports a dark preference. */
-@media (prefers-color-scheme: dark) {
-    :root {
-        --text: #9ca3af;
-        --text-h: #f3f4f6;
-        --bg: #16171d;
-        --border: #2e303a;
-        --code-bg: #1f2028;
-        --accent: #c084fc;
-        --accent-bg: rgba(192, 132, 252, 0.15);
-        --accent-border: rgba(192, 132, 252, 0.5);
-        --social-bg: rgba(47, 48, 58, 0.5);
-        --shadow: rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-    }
-
-    #social .button-icon {
-        filter: invert(1) brightness(2);
-    }
-}
-
-/*
- * #root: The React mount point. Styled as a centered, max-width column
- * to match the Blogger theme's content area. Uses `svh` (small viewport
- * height) to avoid layout shifts from mobile browser chrome.
- */
-#root {
-    width: 1126px;
-    max-width: 100%;
-    margin: 0 auto;
-    text-align: center;
-    border-inline: 1px solid var(--border);
-    min-height: 100svh;
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-    /* No overflow-x here: it breaks CollapsibleHeader position:sticky. */
-}
-
 html,
 body {
     margin: 0;
     max-width: 100%;
-    /* No overflow-x:hidden on document ancestors — same sticky breakage.
-       PostCard prose already clips long unbroken URLs. */
+    min-height: 100%;
+    background-color: var(--bg);
+    /* No overflow-x:hidden on document ancestors — breaks sticky header. */
+}
+
+/*
+ * Soft vignette + film grain (CSS-only). Grain stays subtle so it never
+ * fights post images or readability.
+ */
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background: var(--page-atmosphere);
+}
+
+body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0.035;
+    background-image: var(--page-grain);
+    background-repeat: repeat;
+    background-size: 180px 180px;
+}
+
+/*
+ * Opaque sticky shell that still matches the page: solid --bg plus the same
+ * fixed atmosphere (and grain) so it does not read darker than the canvas.
+ */
+.app-sticky-chrome {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    margin-bottom: 1.5rem;
+    margin-left: -1rem;
+    margin-right: -1rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+    background-color: var(--bg);
+    background-image: var(--page-atmosphere);
+    background-attachment: fixed;
+    isolation: isolate;
+}
+
+.app-sticky-chrome::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.035;
+    background-image: var(--page-grain);
+    background-repeat: repeat;
+    background-size: 180px 180px;
+    background-attachment: fixed;
+}
+
+.app-sticky-chrome > * {
+    position: relative;
+    z-index: 1;
+}
+
+#root {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    text-align: left;
+    /* No overflow-x here: it breaks CollapsibleHeader position:sticky. */
+}
+
+.app-shell {
+    min-height: 100svh;
+    background: transparent;
+}
+
+.app-shell__inner {
+    width: 100%;
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 0 1rem;
+    box-sizing: border-box;
 }
 
 h1,
-h2 {
+h2,
+h3 {
     font-family: var(--heading);
-    font-weight: 500;
-    color: var(--text-h);
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: -0.02em;
 }
 
 h1 {
-    font-size: 56px;
-    letter-spacing: -1.68px;
-    margin: 32px 0;
-    @media (max-width: 1024px) {
-        font-size: 36px;
-        margin: 20px 0;
-    }
+    font-size: clamp(1.75rem, 4vw, 2.75rem);
+    line-height: 1.15;
+    margin: 0 0 0.75rem;
 }
 
 h2 {
-    font-size: 24px;
-    line-height: 118%;
-    letter-spacing: -0.24px;
-    margin: 0 0 8px;
-    @media (max-width: 1024px) {
-        font-size: 20px;
-    }
+    font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+    line-height: 1.2;
+    margin: 0 0 0.5rem;
 }
 
 p {
@@ -125,13 +178,168 @@ code,
 .counter {
     font-family: var(--mono);
     display: inline-flex;
-    border-radius: 4px;
-    color: var(--text-h);
+    border-radius: 2px;
+    color: var(--text);
 }
 
 code {
-    font-size: 15px;
+    font-size: 0.9em;
     line-height: 135%;
-    padding: 4px 8px;
-    background: var(--code-bg);
+    padding: 2px 6px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+}
+
+/* Shared interactive primitives used across pages */
+@layer components {
+    .ink-label {
+        @apply inline-flex items-center whitespace-nowrap no-underline cursor-pointer;
+        font-size: 0.75rem;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding: 0.35rem 0.65rem;
+        color: var(--text);
+        background: transparent;
+        border: 1px solid var(--border-strong);
+        border-radius: 2px;
+        transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+    }
+
+    .ink-label:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+    }
+
+    .ink-label:focus {
+        outline: none;
+    }
+
+    .ink-label:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 2px;
+    }
+
+    .ink-btn {
+        @apply inline-flex items-center justify-center no-underline cursor-pointer;
+        font-family: var(--sans);
+        font-size: 0.875rem;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        padding: 0.55rem 1rem;
+        color: var(--text);
+        background: var(--bg-panel);
+        border: 1px solid var(--border-strong);
+        border-radius: 2px;
+        transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+    }
+
+    .ink-btn:hover:not(:disabled) {
+        border-color: var(--accent);
+        color: var(--accent);
+    }
+
+    .ink-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+
+    .ink-btn:focus {
+        outline: none;
+    }
+
+    .ink-btn:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 2px;
+    }
+
+    .ink-btn--primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #140e0a;
+    }
+
+    .ink-btn--primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+        border-color: var(--accent-hover);
+        color: #140e0a;
+    }
+
+    .ink-input {
+        font-family: var(--sans);
+        font-size: 0.95rem;
+        color: var(--text);
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-strong);
+        border-radius: 2px;
+        padding: 0.55rem 0.75rem;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .ink-input::placeholder {
+        color: var(--text-faint);
+    }
+
+    .ink-input:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px var(--accent-muted);
+    }
+
+    .ink-title-link {
+        color: inherit;
+        text-decoration: none;
+        background-image: linear-gradient(var(--accent), var(--accent));
+        background-position: 0 100%;
+        background-repeat: no-repeat;
+        background-size: 0 1.5px;
+        transition: background-size 220ms ease, color 160ms ease;
+    }
+
+    .ink-title-link:hover {
+        color: var(--accent-hover);
+        background-size: 100% 1.5px;
+    }
+
+    .ink-title-link:focus {
+        outline: none;
+    }
+
+    .ink-title-link:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 3px;
+    }
+
+    /* Byline author (mapped first label) — not a chip.
+       width:fit-content + self-start keep the hover underline to the text only
+       (flex column stretch would otherwise run it edge-to-edge). */
+    .ink-author-link {
+        display: inline-block;
+        width: fit-content;
+        max-width: 100%;
+        align-self: flex-start;
+        font-family: var(--heading);
+        font-size: 0.95rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: var(--text);
+        text-decoration: none;
+        border-bottom: 1px solid transparent;
+        transition: color 160ms ease, border-color 160ms ease;
+    }
+
+    .ink-author-link:hover {
+        color: var(--accent);
+        border-bottom-color: var(--accent);
+    }
+
+    .ink-author-link:focus {
+        outline: none;
+    }
+
+    .ink-author-link:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 2px;
+    }
 }

@@ -71,11 +71,15 @@ export function LabelsSearchPage() {
     };
 
     return (
-        <section className="rounded-xl bg-black/40 backdrop-blur-md p-4 sm:p-6 mb-8 text-white text-left">
-            <h1 className="m-0 mb-2 text-2xl font-bold">Labels</h1>
-            <p className="m-0 mb-4 text-white/70 text-sm">
-                Select one or more labels, then search (AND).
-            </p>
+        <section className="mb-8 border border-ink-border bg-ink-elevated rounded-ink p-4 sm:p-6 text-ink-text text-left">
+            <header className="mb-5 border-b border-ink-border pb-4">
+                <h1 className="m-0 mb-2 font-display text-2xl sm:text-3xl font-semibold tracking-tight">
+                    Labels
+                </h1>
+                <p className="m-0 text-ink-muted text-sm">
+                    Select one or more labels, then search (AND).
+                </p>
+            </header>
 
             <div className="flex flex-col sm:flex-row gap-3 mb-4">
                 <input
@@ -83,13 +87,13 @@ export function LabelsSearchPage() {
                     value={filter}
                     onChange={(event) => setFilter(event.target.value)}
                     placeholder="Filter labels…"
-                    className="flex-1 rounded-lg border border-white/20 bg-black/30 px-3 py-2 text-white placeholder:text-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                    className="ink-input flex-1"
                     aria-label="Filter labels"
                 />
-                <div className="flex gap-2">
+                <div className="flex gap-2 shrink-0">
                     <button
                         type="button"
-                        className="rounded-lg bg-white/15 px-4 py-2 font-semibold hover:bg-white/25 transition-colors disabled:opacity-40"
+                        className="ink-btn ink-btn--primary"
                         onClick={runSearch}
                         disabled={selected.length === 0}
                     >
@@ -97,7 +101,7 @@ export function LabelsSearchPage() {
                     </button>
                     <button
                         type="button"
-                        className="rounded-lg bg-white/10 px-4 py-2 font-semibold hover:bg-white/20 transition-colors disabled:opacity-40"
+                        className="ink-btn"
                         onClick={() => setSelected([])}
                         disabled={selected.length === 0}
                     >
@@ -114,7 +118,7 @@ export function LabelsSearchPage() {
                             <button
                                 key={name}
                                 type="button"
-                                className="rounded-full bg-gradient-to-r from-purple-500 to-indigo-600 px-3 py-1 text-xs font-medium hover:opacity-90"
+                                className="ink-label"
                                 onClick={() => toggle(name)}
                                 title={display !== name ? name : undefined}
                             >
@@ -126,12 +130,12 @@ export function LabelsSearchPage() {
             )}
 
             {loading ? (
-                <p className="m-0 text-white/60">Loading labels…</p>
+                <p className="m-0 text-ink-muted">Loading labels…</p>
             ) : catalog.length === 0 ? (
-                <p className="m-0 text-white/60">No labels catalog available.</p>
+                <p className="m-0 text-ink-muted">No labels catalog available.</p>
             ) : (
                 <ul
-                    className="m-0 list-none p-0 max-h-[min(28rem,60vh)] overflow-y-auto rounded-lg border border-white/15 divide-y divide-white/10"
+                    className="m-0 list-none p-0 max-h-[min(28rem,60vh)] overflow-y-auto border border-ink-border divide-y divide-ink-border rounded-ink bg-ink-bg"
                     role="listbox"
                     aria-multiselectable="true"
                     aria-label="Catalog labels"
@@ -141,30 +145,30 @@ export function LabelsSearchPage() {
                         const display = resolveAuthorLabel(entry.name, authorMap);
                         return (
                             <li key={entry.name}>
-                                <label className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-white/10 transition-colors">
+                                <label className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-ink-panel transition-colors">
                                     <input
                                         type="checkbox"
                                         checked={checked}
                                         onChange={() => toggle(entry.name)}
-                                        className="accent-purple-500"
+                                        className="accent-[var(--accent)]"
                                     />
-                                    <span className="flex-1 font-medium">
+                                    <span className="flex-1 font-medium text-ink-text">
                                         {display}
                                         {display !== entry.name ? (
-                                            <span className="ml-2 text-white/45 text-xs font-normal">
+                                            <span className="ml-2 text-ink-faint text-xs font-normal">
                                                 ({entry.name})
                                             </span>
                                         ) : null}
                                     </span>
                                     {typeof entry.count === 'number' ? (
-                                        <span className="text-white/55 text-sm">({entry.count})</span>
+                                        <span className="text-ink-faint text-sm">({entry.count})</span>
                                     ) : null}
                                 </label>
                             </li>
                         );
                     })}
                     {filtered.length === 0 && (
-                        <li className="px-3 py-4 text-white/55 text-sm">No labels match the filter.</li>
+                        <li className="px-3 py-4 text-ink-muted text-sm">No labels match the filter.</li>
                     )}
                 </ul>
             )}

@@ -182,6 +182,21 @@ export function resolveAuthorLabel(raw: string, map: Record<string, string>): st
 }
 
 /**
+ * Returns the first-label author when it maps to a display name; otherwise null.
+ * Used to promote the author into the byline and drop it from the label chips.
+ */
+export function getMappedAuthor(
+    labels: string[],
+    map: Record<string, string>,
+): { id: string; name: string } | null {
+    const id = labels[0]?.trim();
+    if (!id || !DIGIT_KEY.test(id)) return null;
+    const name = map[id];
+    if (!name) return null;
+    return { id, name };
+}
+
+/**
  * True when the post is a hidden meta/catalog post and must not appear in the feed.
  * Excludes by configured post ids and by `NO_SHOW` / `LABELS_CATALOG` labels.
  */

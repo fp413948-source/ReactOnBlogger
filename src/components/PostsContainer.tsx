@@ -466,7 +466,7 @@ export function PostsContainer() {
             )}
 
             {!state.nextUrl && state.posts.length > 0 && (
-                <div className="text-center text-gray-500 py-8">No more posts to load</div>
+                <div className="text-center text-ink-faint text-sm tracking-wide py-8">No more posts to load</div>
             )}
 
             {state.error && !state.loading && (

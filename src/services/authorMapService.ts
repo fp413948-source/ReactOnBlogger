@@ -14,6 +14,7 @@ export {
     parseSiteMetaFromJson,
     resetAuthorMapCacheForTests,
     resetSiteMetaCacheForTests,
+    getMappedAuthor,
     resolveAuthorLabel,
     shouldExcludeFromFeed,
 } from './siteMetaService.ts';

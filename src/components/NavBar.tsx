@@ -10,6 +10,13 @@ import {
 
 const EMPTY_NAV: SiteNav = { fav: [], new: [], type: [] };
 
+const navLinkStyles = [
+    'no-underline', 'text-ink-muted', 'text-sm', 'font-medium', 'tracking-wide',
+    'px-2', 'py-1.5', 'rounded-ink',
+    'hover:text-ink-accent', 'transition-colors',
+    'focus:outline-none', 'focus-visible:ring-2', 'focus-visible:ring-[var(--focus-ring)]',
+].join(' ');
+
 /**
  * Top navigation bar:
  * - Brand / Home → `/` with feed reset
@@ -39,19 +46,20 @@ export function NavBar() {
         navigate('/', { state: { resetFeed: Date.now() } });
     };
 
+
     return (
-        <nav className="bg-black/70 backdrop-blur-md rounded-xl p-3 px-6 mb-8 flex justify-between items-center flex-wrap gap-4 text-white font-bold">
+        <nav className="border-b border-ink-border bg-transparent py-3 flex justify-between items-end flex-wrap gap-x-6 gap-y-3 text-ink-text">
             <Link
                 to="/"
-                className="text-2xl no-underline text-white hover:opacity-90 transition-opacity"
+                className="font-display text-2xl sm:text-3xl font-semibold tracking-tight no-underline text-ink-text hover:text-ink-accent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-ink"
                 onClick={goHome}
             >
                 REACT On Blogger
             </Link>
-            <div className="flex gap-2 sm:gap-4 items-center flex-wrap justify-end">
+            <div className="flex gap-1 sm:gap-2 items-center flex-wrap justify-end">
                 <Link
                     to="/"
-                    className="no-underline text-white px-3 py-2 rounded-lg hover:bg-white/10 transition-colors"
+                    className={navLinkStyles}
                     onClick={goHome}
                 >
                     Home
@@ -59,16 +67,10 @@ export function NavBar() {
                 <NavDropdown label="FAV" items={nav.fav} />
                 <NavDropdown label="NEW" items={nav.new} />
                 <NavDropdown label="Type" items={nav.type} />
-                <Link
-                    to="/labels"
-                    className="no-underline text-white px-3 py-2 rounded-lg hover:bg-white/10 transition-colors"
-                >
+                <Link to="/labels" className={navLinkStyles}>
                     Labels
                 </Link>
-                <Link
-                    to="/source/external"
-                    className="no-underline text-white px-3 py-2 rounded-lg hover:bg-white/10 transition-colors"
-                >
+                <Link to="/source/external" className={navLinkStyles}>
                     Follow
                 </Link>
             </div>
@@ -129,7 +131,11 @@ function NavDropdown({ label, items }: { label: string; items: NavEntry[] }) {
             <button
                 ref={buttonRef}
                 type="button"
-                className="text-white px-3 py-2 rounded-lg hover:bg-white/10 transition-colors font-bold"
+                className={[
+                    navLinkStyles,
+                    'bg-transparent border-0 cursor-pointer font-sans',
+                    open ? 'text-ink-accent' : '',
+                ].join(' ')}
                 aria-expanded={open}
                 aria-haspopup="menu"
                 onClick={() => setOpen((value) => !value)}
@@ -146,7 +152,7 @@ function NavDropdown({ label, items }: { label: string; items: NavEntry[] }) {
                         right: menuPos.right,
                         zIndex: 60,
                     }}
-                    className="min-w-[12rem] max-w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-white/15 bg-gray-950/95 p-2 shadow-xl backdrop-blur-md"
+                    className="min-w-[12rem] max-w-[min(20rem,calc(100vw-2rem))] rounded-ink border border-ink-strong bg-ink-panel p-1"
                 >
                     <ul className="m-0 list-none p-0">
                         {items.map((item) => (
@@ -154,12 +160,12 @@ function NavDropdown({ label, items }: { label: string; items: NavEntry[] }) {
                                 <Link
                                     role="menuitem"
                                     to={buildLabelFeedPath(item.labels)}
-                                    className="block no-underline text-white text-sm font-semibold px-3 py-2 rounded-md hover:bg-white/10 transition-colors whitespace-nowrap overflow-hidden text-ellipsis"
+                                    className="block no-underline text-ink-text text-sm font-medium px-3 py-2 rounded-ink hover:bg-ink-elevated hover:text-ink-accent transition-colors whitespace-nowrap overflow-hidden text-ellipsis"
                                     onClick={() => setOpen(false)}
                                 >
                                     {item.title}
                                     {typeof item.count === 'number' ? (
-                                        <span className="ml-2 text-white/60 font-medium">({item.count})</span>
+                                        <span className="ml-2 text-ink-faint font-normal">({item.count})</span>
                                     ) : null}
                                 </Link>
                             </li>

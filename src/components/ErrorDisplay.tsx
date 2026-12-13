@@ -11,11 +11,12 @@ interface ErrorDisplayProps {
  */
 export function ErrorDisplay({ error }: ErrorDisplayProps) {
     return (
-        <div className="flex flex-col items-center justify-center text-white text-center p-5">
-            <p>Error: {error}</p>
+        <div className="flex flex-col items-center justify-center text-ink-text text-center p-5 border border-ink-border bg-ink-elevated rounded-ink">
+            <p className="text-ink-muted m-0">Error: {error}</p>
             <button
+                type="button"
                 onClick={() => window.location.reload()}
-                className="mt-5 px-5 py-2.5 bg-white text-[#667eea] border-none rounded-md text-base cursor-pointer transition-transform duration-200 hover:scale-105"
+                className="ink-btn ink-btn--primary mt-5"
             >
                 Retry
             </button>

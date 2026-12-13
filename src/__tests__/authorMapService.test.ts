@@ -8,6 +8,7 @@ import {
     parseAuthorMapFromHtml,
     parseSiteMetaFromHtml,
     parseSiteMetaFromJson,
+    getMappedAuthor,
     resolveAuthorLabel,
     shouldExcludeFromFeed,
 } from '../services/siteMetaService.ts';
@@ -120,6 +121,20 @@ describe('resolveAuthorLabel', () => {
         expect(resolveAuthorLabel('61', map)).toBe('SomeAuthor');
         expect(resolveAuthorLabel('99', map)).toBe('99');
         expect(resolveAuthorLabel('FAV', map)).toBe('FAV');
+    });
+});
+
+describe('getMappedAuthor', () => {
+    const map = { '61': 'SomeAuthor' };
+
+    it('returns id+name when the first label is a mapped author id', () => {
+        expect(getMappedAuthor(['61', 'FAV'], map)).toEqual({ id: '61', name: 'SomeAuthor' });
+    });
+
+    it('returns null when unmapped, non-digit, or empty', () => {
+        expect(getMappedAuthor(['99', 'FAV'], map)).toBeNull();
+        expect(getMappedAuthor(['FAV'], map)).toBeNull();
+        expect(getMappedAuthor([], map)).toBeNull();
     });
 });
 

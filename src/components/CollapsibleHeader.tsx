@@ -4,13 +4,8 @@ import { useCallback, useEffect, useRef } from 'react';
  * A sticky header that collapses (hides its children) when the user scrolls down
  * past 50 px and expands when they scroll back up.
  *
- * Performance approach: Uses direct DOM manipulation via a ref to skip React
- * re-renders on every scroll frame. The `ticking` ref + `requestAnimationFrame`
- * pattern ensures only one layout read/write per frame, preventing jank on
- * low-powered devices.
- *
- * The collapse threshold (50px) is intentionally small so the header hides
- * quickly during fast scrolling but stays visible during small adjustments.
+ * Height follows the nav content (no fixed 50px clip). Collapse still uses
+ * direct DOM writes via ref + rAF so scroll frames skip React re-renders.
  */
 export function CollapsibleHeader({ children }: { children: React.ReactNode }) {
     /** Tracks the previous scrollY to determine scroll direction. */
@@ -24,6 +19,14 @@ export function CollapsibleHeader({ children }: { children: React.ReactNode }) {
     /** Current collapsed state, tracked outside React to avoid re-renders. */
     const isCollapsed = useRef(false);
     const containerRef = useRef<HTMLDivElement>(null);
+    /** Natural expanded height measured from content. */
+    const expandedHeight = useRef<number | null>(null);
+
+    const measureExpanded = useCallback(() => {
+        const el = containerRef.current;
+        if (!el || isCollapsed.current) return;
+        expandedHeight.current = el.scrollHeight;
+    }, []);
 
     const handleScroll = useCallback(() => {
         if (ticking.current) return;
@@ -36,12 +39,31 @@ export function CollapsibleHeader({ children }: { children: React.ReactNode }) {
                 isCollapsed.current = shouldCollapse;
                 const el = containerRef.current;
                 if (el) {
-                    // Directly set inline styles instead of toggling CSS classes
-                    // to avoid the re-render cycle entirely.
-                    el.style.height = shouldCollapse ? '0' : '';
-                    el.style.paddingTop = shouldCollapse ? '0' : '';
-                    el.style.paddingBottom = shouldCollapse ? '0' : '';
-                    el.style.opacity = shouldCollapse ? '0' : '1';
+                    if (shouldCollapse) {
+                        if (expandedHeight.current == null) {
+                            expandedHeight.current = el.scrollHeight;
+                        }
+                        el.style.height = '0';
+                        el.style.paddingTop = '0';
+                        el.style.paddingBottom = '0';
+                        el.style.opacity = '0';
+                        el.style.pointerEvents = 'none';
+                    } else {
+                        el.style.height = expandedHeight.current
+                            ? `${expandedHeight.current}px`
+                            : '';
+                        el.style.paddingTop = '';
+                        el.style.paddingBottom = '';
+                        el.style.opacity = '1';
+                        el.style.pointerEvents = '';
+                        // After transition, clear fixed height so wrap/resize can grow.
+                        window.setTimeout(() => {
+                            if (!isCollapsed.current && containerRef.current) {
+                                containerRef.current.style.height = '';
+                                measureExpanded();
+                            }
+                        }, 220);
+                    }
                 }
             }
 
@@ -49,28 +71,32 @@ export function CollapsibleHeader({ children }: { children: React.ReactNode }) {
             ticking.current = false;
         });
         ticking.current = true;
-    }, []);
+    }, [measureExpanded]);
 
     useEffect(() => {
-        // passive: true allows the browser to scroll without waiting for JS.
+        measureExpanded();
+        const el = containerRef.current;
+        const observer = typeof ResizeObserver !== 'undefined' && el
+            ? new ResizeObserver(() => {
+                if (!isCollapsed.current) measureExpanded();
+            })
+            : null;
+        if (el) observer?.observe(el);
+
         window.addEventListener('scroll', handleScroll, { passive: true });
-        return () => window.removeEventListener('scroll', handleScroll);
-    }, [handleScroll]);
+        window.addEventListener('resize', measureExpanded);
+        return () => {
+            observer?.disconnect();
+            window.removeEventListener('scroll', handleScroll);
+            window.removeEventListener('resize', measureExpanded);
+        };
+    }, [handleScroll, measureExpanded]);
 
     return (
-        <div style={{
-            position: 'sticky',
-            top: 0,
-            zIndex: 10,
-            height: 50,
-            transition: 'all 200ms ease-in-out',
-        }}>
+        <div className="app-sticky-chrome">
             <div
                 ref={containerRef}
-                style={{
-                    transition: 'all 200ms ease-in-out',
-                    overflow: 'hidden',
-                }}
+                className="overflow-hidden transition-[height,opacity,padding] duration-200 ease-in-out"
             >
                 {children}
             </div>

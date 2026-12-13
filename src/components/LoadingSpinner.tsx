@@ -6,9 +6,12 @@
  */
 export function LoadingSpinner() {
     return (
-        <div className="flex flex-col items-center justify-center min-h-screen text-white">
-            <div className="w-12 h-12 border-4 border-white/30 border-t-white rounded-full animate-spin mb-5" />
-            <p>Loading posts...</p>
+        <div className="flex flex-col items-center justify-center min-h-[12rem] text-ink-muted font-sans">
+            <div
+                className="w-10 h-10 border-2 border-ink-border border-t-ink-accent rounded-full animate-spin mb-4"
+                aria-hidden
+            />
+            <p className="text-sm tracking-wide">Loading posts…</p>
         </div>
     );
 }

@@ -23,15 +23,15 @@ function ImagePlaceholder({ size }: { size: number }) {
             style={{
                 width: size,
                 height: size,
-                border: '4px solid rgba(255, 255, 255, 0.15)',
-                borderTopColor: 'white',
+                border: '2px solid var(--border-strong)',
+                borderTopColor: 'var(--accent)',
                 borderRadius: '50%',
                 position: 'absolute',
                 top: '50%',
                 left: '50%',
                 transform: 'translate(-50%, -50%)',
                 animation: 'imgSpin 0.8s linear infinite',
-                opacity: 0.6,
+                opacity: 0.85,
             }}
         />
     );
@@ -74,8 +74,7 @@ function ImageWithPlaceholder({ src, alt }: { src: string | null; alt: string })
                         width: 'auto',
                         height: 'auto',
                         objectFit: 'contain',
-                        borderRadius: '0.5rem',
-                        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+                        borderRadius: '2px',
                         opacity: loaded ? 1 : 0,
                         transition: 'opacity 0.15s ease-out',
                     }}
@@ -204,8 +203,7 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
                 inset: 0,
                 // Above feed chrome (ScrollToTopButton is z-50).
                 zIndex: 1000,
-                backgroundColor: 'rgba(0, 0, 0, 0.9)',
-                backdropFilter: 'blur(4px)',
+                backgroundColor: 'var(--overlay)',
                 // Outer shell does not scroll — only the inner snap scroller does.
                 overflow: 'hidden',
                 overscrollBehavior: 'none',
@@ -222,19 +220,18 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
                     style={{
                         position: 'absolute',
                         right: '1rem',
-                        backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                        color: 'white',
-                        borderRadius: '9999px',
-                        padding: '0.5rem',
-                        transition: 'all 0.2s',
+                        backgroundColor: 'var(--bg-panel)',
+                        color: 'var(--text)',
+                        borderRadius: '2px',
+                        padding: '0.45rem',
+                        transition: 'color 0.16s ease, border-color 0.16s ease',
                         cursor: 'pointer',
-                        backdropFilter: 'blur(4px)',
                         pointerEvents: 'auto',
-                        border: 'none',
+                        border: '1px solid var(--border-strong)',
                     }}
                     aria-label="Close modal"
                 >
-                    <svg style={{ width: '1.5rem', height: '1.5rem' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg style={{ width: '1.35rem', height: '1.35rem' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     </svg>
                 </button>
@@ -242,13 +239,15 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
                     style={{
                         margin: '0 auto',
                         width: 'fit-content',
-                        backgroundColor: 'rgba(0, 0, 0, 0.7)',
-                        color: 'white',
-                        padding: '0.5rem 1rem',
-                        borderRadius: '9999px',
-                        fontSize: '0.875rem',
+                        backgroundColor: 'var(--bg-panel)',
+                        color: 'var(--text-muted)',
+                        padding: '0.4rem 0.85rem',
+                        borderRadius: '2px',
+                        border: '1px solid var(--border)',
+                        fontSize: '0.8rem',
                         fontWeight: 500,
-                        backdropFilter: 'blur(4px)',
+                        letterSpacing: '0.06em',
+                        fontVariantNumeric: 'tabular-nums',
                     }}
                 >
                     {currentFocusIndex + 1} / {imageUrls.length}
