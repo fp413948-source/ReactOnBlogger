@@ -85,26 +85,38 @@ body::after {
     background-size: 180px 180px;
 }
 
-/*
- * Opaque sticky shell that still matches the page: solid --bg plus the same
- * fixed atmosphere (and grain) so it does not read darker than the canvas.
- */
-.app-sticky-chrome {
-    position: sticky;
-    top: 0;
-    z-index: 10;
+/* Reserves header height in document flow so show/hide never shifts the feed. */
+.app-sticky-spacer {
+    width: 100%;
     margin-bottom: 1.5rem;
-    margin-left: -1rem;
-    margin-right: -1rem;
+    pointer-events: none;
+}
+
+/*
+ * Fixed header panel: hide with translateY so layout stays stable.
+ * Atmosphere matches the page canvas (fixed attachment).
+ */
+.app-sticky-chrome--fixed {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    z-index: 10;
+    width: min(72rem, 100%);
+    margin-left: 0;
+    margin-right: 0;
     padding-left: 1rem;
     padding-right: 1rem;
+    box-sizing: border-box;
     background-color: var(--bg);
     background-image: var(--page-atmosphere);
     background-attachment: fixed;
     isolation: isolate;
+    transform: translate(-50%, 0);
+    transition: transform 200ms ease-in-out, opacity 200ms ease-in-out;
+    will-change: transform, opacity;
 }
 
-.app-sticky-chrome::before {
+.app-sticky-chrome--fixed::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -117,7 +129,7 @@ body::after {
     background-attachment: fixed;
 }
 
-.app-sticky-chrome > * {
+.app-sticky-chrome--fixed > * {
     position: relative;
     z-index: 1;
 }

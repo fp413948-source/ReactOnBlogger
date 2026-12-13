@@ -1,105 +1,152 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+
+/** Top / bottom zones and travel needed to show/hide — fraction of window height. */
+const VIEWPORT_FRACTION = 0.1;
+
+type ScrollDir = 'up' | 'down';
 
 /**
- * A sticky header that collapses (hides its children) when the user scrolls down
- * past 50 px and expands when they scroll back up.
+ * Fixed header that hides on sustained scroll-down and shows on sustained scroll-up.
  *
- * Height follows the nav content (no fixed 50px clip). Collapse still uses
- * direct DOM writes via ref + rAF so scroll frames skip React re-renders.
+ * Rules:
+ * - Direction change → reset travel counter to 0
+ * - Scrolling up while hidden → accumulate travel; at ≥10vh → show
+ * - Scrolling down while visible → accumulate travel; at ≥10vh → hide
+ * - Within 10vh of page top → always show
+ * - Within 10vh of page bottom → always hide
+ *
+ * Hide uses transform on a fixed panel; a constant spacer keeps feed layout stable.
  */
 export function CollapsibleHeader({ children }: { children: React.ReactNode }) {
-    /** Tracks the previous scrollY to determine scroll direction. */
-    const lastScrollY = useRef(0);
-    /**
-     * Guards against scheduling multiple rAF callbacks per frame.
-     * When a rAF is already scheduled, subsequent scroll events are ignored
-     * until the callback fires.
-     */
     const ticking = useRef(false);
-    /** Current collapsed state, tracked outside React to avoid re-renders. */
     const isCollapsed = useRef(false);
-    const containerRef = useRef<HTMLDivElement>(null);
-    /** Natural expanded height measured from content. */
-    const expandedHeight = useRef<number | null>(null);
+    const spacerRef = useRef<HTMLDivElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
+    const measureRef = useRef<HTMLDivElement>(null);
+    /** Last scrollY sample (for delta / direction). */
+    const lastScrollY = useRef(0);
+    /** Current scroll direction; null until the first non-zero delta. */
+    const direction = useRef<ScrollDir | null>(null);
+    /** Distance traveled in the current direction since the last direction change. */
+    const travel = useRef(0);
 
-    const measureExpanded = useCallback(() => {
-        const el = containerRef.current;
-        if (!el || isCollapsed.current) return;
-        expandedHeight.current = el.scrollHeight;
+    const syncSpacerHeight = useCallback((height: number) => {
+        if (spacerRef.current) {
+            spacerRef.current.style.height = `${height}px`;
+        }
     }, []);
+
+    const measure = useCallback(() => {
+        const el = measureRef.current;
+        if (!el) return;
+        const next = el.offsetHeight;
+        if (next > 0) syncSpacerHeight(next);
+    }, [syncSpacerHeight]);
+
+    const applyCollapsed = useCallback((collapse: boolean) => {
+        if (collapse === isCollapsed.current) return;
+        isCollapsed.current = collapse;
+        travel.current = 0;
+
+        const panel = panelRef.current;
+        if (!panel) return;
+
+        // Keep translateX(-50%) for column centering; only the Y component hides.
+        panel.style.transform = collapse ? 'translate(-50%, -100%)' : 'translate(-50%, 0)';
+        panel.style.opacity = collapse ? '0' : '1';
+        panel.style.pointerEvents = collapse ? 'none' : '';
+        panel.setAttribute('aria-hidden', collapse ? 'true' : 'false');
+    }, []);
+
+    const evaluateScroll = useCallback(() => {
+        const scrollY = window.scrollY;
+        const vh = window.innerHeight || 1;
+        const threshold = VIEWPORT_FRACTION * vh;
+        const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
+        const delta = scrollY - lastScrollY.current;
+        lastScrollY.current = scrollY;
+
+        // Less than 10vh from the top of the scrollable page → always show.
+        if (scrollY <= threshold) {
+            direction.current = null;
+            travel.current = 0;
+            applyCollapsed(false);
+            return;
+        }
+
+        // Less than 10vh from the bottom of the scrollable page → always hide.
+        if (maxScroll > threshold * 2 && scrollY >= maxScroll - threshold) {
+            direction.current = null;
+            travel.current = 0;
+            applyCollapsed(true);
+            return;
+        }
+
+        if (delta === 0) return;
+
+        const nextDir: ScrollDir = delta > 0 ? 'down' : 'up';
+
+        // As soon as direction changes, reset the counting.
+        if (direction.current !== nextDir) {
+            direction.current = nextDir;
+            travel.current = 0;
+        }
+
+        travel.current += Math.abs(delta);
+
+        // Scrolling up → if hidden, count to show.
+        if (nextDir === 'up' && isCollapsed.current && travel.current >= threshold) {
+            applyCollapsed(false);
+            return;
+        }
+
+        // Scrolling down → if showing, count to hide.
+        if (nextDir === 'down' && !isCollapsed.current && travel.current >= threshold) {
+            applyCollapsed(true);
+        }
+    }, [applyCollapsed]);
 
     const handleScroll = useCallback(() => {
         if (ticking.current) return;
         requestAnimationFrame(() => {
-            const currentScrollY = window.scrollY;
-            // Collapse when scrolling down past 50px; expand when scrolling up.
-            const shouldCollapse = currentScrollY > 50 && currentScrollY > lastScrollY.current;
-
-            if (shouldCollapse !== isCollapsed.current) {
-                isCollapsed.current = shouldCollapse;
-                const el = containerRef.current;
-                if (el) {
-                    if (shouldCollapse) {
-                        if (expandedHeight.current == null) {
-                            expandedHeight.current = el.scrollHeight;
-                        }
-                        el.style.height = '0';
-                        el.style.paddingTop = '0';
-                        el.style.paddingBottom = '0';
-                        el.style.opacity = '0';
-                        el.style.pointerEvents = 'none';
-                    } else {
-                        el.style.height = expandedHeight.current
-                            ? `${expandedHeight.current}px`
-                            : '';
-                        el.style.paddingTop = '';
-                        el.style.paddingBottom = '';
-                        el.style.opacity = '1';
-                        el.style.pointerEvents = '';
-                        // After transition, clear fixed height so wrap/resize can grow.
-                        window.setTimeout(() => {
-                            if (!isCollapsed.current && containerRef.current) {
-                                containerRef.current.style.height = '';
-                                measureExpanded();
-                            }
-                        }, 220);
-                    }
-                }
-            }
-
-            lastScrollY.current = currentScrollY;
+            evaluateScroll();
             ticking.current = false;
         });
         ticking.current = true;
-    }, [measureExpanded]);
+    }, [evaluateScroll]);
+
+    useLayoutEffect(() => {
+        measure();
+        lastScrollY.current = window.scrollY;
+        direction.current = null;
+        travel.current = 0;
+        evaluateScroll();
+    }, [measure, evaluateScroll]);
 
     useEffect(() => {
-        measureExpanded();
-        const el = containerRef.current;
+        const el = measureRef.current;
         const observer = typeof ResizeObserver !== 'undefined' && el
-            ? new ResizeObserver(() => {
-                if (!isCollapsed.current) measureExpanded();
-            })
+            ? new ResizeObserver(() => measure())
             : null;
         if (el) observer?.observe(el);
 
         window.addEventListener('scroll', handleScroll, { passive: true });
-        window.addEventListener('resize', measureExpanded);
+        window.addEventListener('resize', measure);
         return () => {
             observer?.disconnect();
             window.removeEventListener('scroll', handleScroll);
-            window.removeEventListener('resize', measureExpanded);
+            window.removeEventListener('resize', measure);
         };
-    }, [handleScroll, measureExpanded]);
+    }, [handleScroll, measure]);
 
     return (
-        <div className="app-sticky-chrome">
-            <div
-                ref={containerRef}
-                className="overflow-hidden transition-[height,opacity,padding] duration-200 ease-in-out"
-            >
-                {children}
+        <>
+            <div ref={spacerRef} className="app-sticky-spacer" aria-hidden />
+            <div ref={panelRef} className="app-sticky-chrome app-sticky-chrome--fixed">
+                <div ref={measureRef}>
+                    {children}
+                </div>
             </div>
-        </div>
+        </>
     );
 }
