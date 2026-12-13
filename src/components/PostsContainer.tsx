@@ -23,6 +23,7 @@ import {
     toShowingParam,
 } from '../shared/utils.ts';
 import { authorsToMap, filterFeedPosts, getSiteMeta } from '../services/siteMetaService.ts';
+import { rememberPosts } from '../services/postSessionCache.ts';
 
 // Memoize PostCard so that only cards whose props actually change re-render.
 // This is critical for virtual-scroll performance since the parent re-renders
@@ -175,6 +176,11 @@ export function PostsContainer() {
             cancelled = true;
         };
     }, []);
+
+    // Keep a session cache so `/post/:id` can resolve after title navigation.
+    useEffect(() => {
+        if (state.posts.length > 0) rememberPosts(state.posts);
+    }, [state.posts]);
 
     /**
      * Home / brand nav: same-route Link used to no-op. NavBar now navigates with

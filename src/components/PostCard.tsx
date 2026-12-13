@@ -181,7 +181,13 @@ export function PostCard({ post, onImageClick, authorMap = {} }: PostCardProps) 
     return (
         <article className={articleStyles} tabIndex={-1} style={{ outline: 'none' }}>
             <h2 className={titleStyles} title={post.title}>
-                {post.title}
+                <Link
+                    to={`/post/${encodeURIComponent(post.id)}`}
+                    state={{ post }}
+                    className="text-inherit no-underline hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded"
+                >
+                    {post.title}
+                </Link>
             </h2>
 
             <div className={metaContainerStyles}>
