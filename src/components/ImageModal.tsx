@@ -41,13 +41,24 @@ function ImagePlaceholder({ size }: { size: number }) {
  * Image wrapper that keeps a full-slide footprint while loading so mobile
  * scroll-snap does not jump when the bitmap arrives.
  * When `src` is null the slide stays empty (no network request) — used for
- * gallery slides outside the nearby load window.
+ * gallery slides that have never entered the nearby load window.
  */
 function ImageWithPlaceholder({ src, alt }: { src: string | null; alt: string }) {
     const [loaded, setLoaded] = useState(false);
+    const imgRef = useRef<HTMLImageElement>(null);
+    const onLoadFiredRef = useRef(false);
 
     useEffect(() => {
-        setLoaded(false);
+        if (!src) {
+            onLoadFiredRef.current = false;
+            setLoaded(false);
+            return;
+        }
+
+        const img = imgRef.current;
+        // Cached decode often fires onLoad before this effect; img.complete covers that race.
+        const alreadyReady = onLoadFiredRef.current || (img != null && img.complete && img.naturalWidth > 0);
+        setLoaded(alreadyReady);
     }, [src]);
 
     return (
@@ -64,9 +75,13 @@ function ImageWithPlaceholder({ src, alt }: { src: string | null; alt: string })
             {(!src || !loaded) && <ImagePlaceholder size={48} />}
             {src ? (
                 <img
+                    ref={imgRef}
                     src={src}
                     alt={alt}
-                    onLoad={() => setLoaded(true)}
+                    onLoad={() => {
+                        onLoadFiredRef.current = true;
+                        setLoaded(true);
+                    }}
                     draggable={false}
                     style={{
                         maxWidth: '95%',
@@ -90,12 +105,30 @@ function ImageWithPlaceholder({ src, alt }: { src: string | null; alt: string })
  * - Portal target is document.body (see PostsContainer).
  * - One scrollport with CSS scroll-snap (no nested virtual list) so mobile
  *   swipe does not fight a second overflow container.
+ * - Nearby-first `src` attach (±GALLERY_LOAD_RADIUS); once attached, URLs stay
+ *   for the modal session so scrolling back does not remount / reload.
  * - Browser Back is owned by the parent via a pushed `?img=1` history entry;
  *   this component only calls `onClose` (X / overlay / Escape).
  */
 export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
     const [currentFocusIndex, setCurrentFocusIndex] = useState(0);
     const scrollerRef = useRef<HTMLDivElement>(null);
+    /** Slides that have entered the load window keep their `src` for this modal session. */
+    const retainedSrcByIndexRef = useRef<Record<number, string>>({});
+    const retainedGalleryKeyRef = useRef('');
+
+    // Reset retained URLs when the gallery identity changes (open / new post).
+    const galleryKey = `${isOpen}:${imageUrls.join('\0')}`;
+    if (retainedGalleryKeyRef.current !== galleryKey) {
+        retainedGalleryKeyRef.current = galleryKey;
+        retainedSrcByIndexRef.current = {};
+    }
+    // Attach nearby-first, then keep `src` forever for this session (no remount churn).
+    for (let index = 0; index < imageUrls.length; index += 1) {
+        if (!isImageInLoadWindow(index, currentFocusIndex, GALLERY_LOAD_RADIUS)) continue;
+        retainedSrcByIndexRef.current[index] = toFullImageUrl(imageUrls[index]);
+    }
+    const retainedSrcByIndex = retainedSrcByIndexRef.current;
 
     useEffect(() => {
         if (!isOpen) return;
@@ -271,29 +304,25 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
                     outline: 'none',
                 }}
             >
-                {imageUrls.map((imageUrl, index) => {
-                    const inWindow = isImageInLoadWindow(index, currentFocusIndex, GALLERY_LOAD_RADIUS);
-                    const processedUrl = inWindow ? toFullImageUrl(imageUrl) : null;
-                    return (
-                        <div
-                            key={`${imageUrl}-${index}`}
-                            data-image-index={index}
-                            style={{
-                                height: '100%',
-                                minHeight: '100%',
-                                width: '100%',
-                                flexShrink: 0,
-                                scrollSnapAlign: 'start',
-                                scrollSnapStop: 'always',
-                            }}
-                        >
-                            <ImageWithPlaceholder
-                                src={processedUrl}
-                                alt={`Full size image ${index + 1}`}
-                            />
-                        </div>
-                    );
-                })}
+                {imageUrls.map((imageUrl, index) => (
+                    <div
+                        key={`${imageUrl}-${index}`}
+                        data-image-index={index}
+                        style={{
+                            height: '100%',
+                            minHeight: '100%',
+                            width: '100%',
+                            flexShrink: 0,
+                            scrollSnapAlign: 'start',
+                            scrollSnapStop: 'always',
+                        }}
+                    >
+                        <ImageWithPlaceholder
+                            src={retainedSrcByIndex[index] ?? null}
+                            alt={`Full size image ${index + 1}`}
+                        />
+                    </div>
+                ))}
             </div>
 
             <style>{`
