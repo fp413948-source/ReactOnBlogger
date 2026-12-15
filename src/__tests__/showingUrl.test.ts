@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+    applyShowingToUrl,
     parseShowingParam,
+    readShowingFromLocation,
     showingToUpdatedMax,
     showingToExternalCursor,
     buildInternalUrlWithShowing,
@@ -27,6 +29,29 @@ describe('showing URL helpers', () => {
         expect(toShowingParam('2022-10-16')).toBe('2022-10-16');
         expect(toShowingParam('2022-10-16T10:00:00-08:00')).toBe('2022-10-16T18:00:00Z');
         expect(toShowingParam('2024-01-15T10:00:00.500Z')).toBe('2024-01-15T10:00:00Z');
+    });
+
+    it('readShowingFromLocation prefers query then hash', () => {
+        expect(readShowingFromLocation('https://x.blogspot.com/?showing=2022-10-16')).toBe('2022-10-16');
+        expect(readShowingFromLocation('https://x.blogspot.com/#showing=2022-10-16T12%3A00%3A00Z')).toBe(
+            '2022-10-16T12:00:00Z',
+        );
+        expect(
+            readShowingFromLocation('https://x.blogspot.com/?showing=2022-10-11#showing=2022-10-16'),
+        ).toBe('2022-10-11');
+        expect(readShowingFromLocation('https://x.blogspot.com/')).toBeNull();
+    });
+
+    it('applyShowingToUrl writes hash and strips query showing', () => {
+        const applied = applyShowingToUrl(
+            'https://x.blogspot.com/?label=video&showing=old#other',
+            '2022-10-16T12:00:00Z',
+        );
+        expect(applied.changed).toBe(true);
+        expect(applied.href).toBe('/?label=video#showing=2022-10-16T12%3A00%3A00Z');
+        const cleared = applyShowingToUrl(applied.href, null);
+        expect(cleared.href).toBe('/?label=video');
+        expect(applyShowingToUrl(cleared.href, null).changed).toBe(false);
     });
 
     it('showingToUpdatedMax is exclusive next day or +1s', () => {

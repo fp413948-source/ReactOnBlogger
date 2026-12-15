@@ -17,8 +17,9 @@ import {
     filterPostsByLabels,
     findShowingIndex,
     isBloggerLabelSearchUrl,
+    applyShowingToUrl,
     parseLabelParams,
-    parseShowingParam,
+    readShowingFromLocation,
     showingToExternalCursor,
     toShowingParam,
 } from '../shared/utils.ts';
@@ -135,11 +136,11 @@ export function PostsContainer() {
      * URL sync does not overwrite `?showing=` with the first loaded card.
      */
     const [seekTarget, setSeekTarget] = useState<string | null>(() =>
-        parseShowingParam(searchParams.get('showing')),
+        readShowingFromLocation(),
     );
     /**
-     * When the feed was opened with `?showing=`, keep that param on index 0
-     * after landing so refresh still restores. Null for a normal top-of-feed.
+     * When the feed was opened with a showing bookmark, keep that marker on
+     * index 0 after landing so refresh still restores. Null for a normal top-of-feed.
      */
     const feedSeekRef = useRef<string | null>(seekTarget);
     /** One-shot seek applied only to the first fetch of this feed session. */
@@ -155,7 +156,7 @@ export function PostsContainer() {
     useEffect(() => {
         dispatch({ type: 'RESET_SOURCE', payload: postSource });
         const currentParams = new URLSearchParams(window.location.search);
-        const seek = parseShowingParam(currentParams.get('showing'));
+        const seek = readShowingFromLocation();
         const labels = parseLabelParams(currentParams);
         feedSeekRef.current = seek;
         pendingSeekRef.current = seek;
@@ -224,6 +225,11 @@ export function PostsContainer() {
             next.delete('label');
             return next;
         }, { replace: true });
+        // Clear hash showing without waiting for the next scroll sync tick.
+        const cleared = applyShowingToUrl(window.location.href, null);
+        if (cleared.changed) {
+            window.history.replaceState(window.history.state, '', cleared.href);
+        }
     }, [location.state, postSource, seekTarget, setSearchParams]);
 
     // After home reset, force virtual list to index 0 (null first so duplicate 0 works).
@@ -350,20 +356,22 @@ export function PostsContainer() {
     }, [seekTarget, state.posts, state.loading, state.nextUrl, loadMorePosts]);
 
     /**
-     * Keep `?showing=` in sync with the focused post's publish instant (UTC
-     * seconds when available; day-only for date-header fallbacks).
+     * Keep showing bookmark in sync with the focused post's publish instant
+     * (UTC seconds when available; day-only for date-header fallbacks).
      * While `seekTarget` is set, hold the bookmark date (do not replace it with
-     * the first card). The first card omits the param unless this feed was
-     * opened from a bookmark seek. Uses replace so scrolling does not spam history.
+     * the first card). The first card omits the marker unless this feed was
+     * opened from a bookmark seek.
+     *
+     * Scroll sync writes `#showing=` via debounced `history.replaceState` (not
+     * `?showing=` / setSearchParams). Query-string thrash on blogspot reloads
+     * cross-origin Blogger `video.g` iframes; hash updates do not.
      */
     useEffect(() => {
         if (seekTarget) {
-            setSearchParams((prev) => {
-                if (prev.get('showing') === seekTarget) return prev;
-                const next = new URLSearchParams(prev);
-                next.set('showing', seekTarget);
-                return next;
-            }, { replace: true });
+            const applied = applyShowingToUrl(window.location.href, seekTarget);
+            if (applied.changed) {
+                window.history.replaceState(window.history.state, '', applied.href);
+            }
             return;
         }
 
@@ -372,19 +380,21 @@ export function PostsContainer() {
         const showing = toShowingParam(post.datePublished);
         const omitShowing = state.currentFocusIndex === 0 && !feedSeekRef.current;
 
-        setSearchParams((prev) => {
-            if (omitShowing) {
-                if (!prev.has('showing')) return prev;
-                const next = new URLSearchParams(prev);
-                next.delete('showing');
-                return next;
+        const timer = window.setTimeout(() => {
+            const prevShowing = readShowingFromLocation();
+            const nextShowing = omitShowing ? null : showing;
+            const hasLegacyQuery = new URL(window.location.href).searchParams.has('showing');
+            // Same bookmark already in hash and no leftover ?showing= → no-op.
+            if (!omitShowing && prevShowing === showing && !hasLegacyQuery) return;
+            if (omitShowing && prevShowing == null && !hasLegacyQuery) return;
+            const applied = applyShowingToUrl(window.location.href, nextShowing);
+            if (applied.changed) {
+                window.history.replaceState(window.history.state, '', applied.href);
             }
-            if (prev.get('showing') === showing) return prev;
-            const next = new URLSearchParams(prev);
-            next.set('showing', showing);
-            return next;
-        }, { replace: true });
-    }, [state.currentFocusIndex, state.posts, setSearchParams, seekTarget]);
+        }, 500);
+
+        return () => window.clearTimeout(timer);
+    }, [state.currentFocusIndex, state.posts, seekTarget]);
 
     /**
      * Open the image gallery by pushing `?img=1`. URLs are kept in a ref until
@@ -440,9 +450,12 @@ export function PostsContainer() {
 
     // Build the element array for the virtual scroll list.
     // MemoizedPostCard avoids re-rendering cards whose post data hasn't changed.
-    const elements = state.posts.map((post) => (
-        <MemoizedPostCard key={post.id} post={post} onImageClick={openImageModal} authorMap={authorMap} />
-    ));
+    const elements = useMemo(
+        () => state.posts.map((post) => (
+            <MemoizedPostCard key={post.id} post={post} onImageClick={openImageModal} authorMap={authorMap} />
+        )),
+        [state.posts, openImageModal, authorMap],
+    );
 
     return (
         <>

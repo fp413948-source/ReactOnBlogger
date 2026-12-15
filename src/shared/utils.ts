@@ -58,6 +58,49 @@ export function parseShowingParam(raw: string | null | undefined): string | null
     return toShowingInstant(d);
 }
 
+/**
+ * Read bookmark from `?showing=` (legacy / share links) or `#showing=` (scroll sync).
+ * Query wins when both are present so old bookmarks keep working.
+ */
+export function readShowingFromLocation(href: string = typeof window !== 'undefined' ? window.location.href : ''): string | null {
+    if (!href) return null;
+    try {
+        const url = new URL(href, 'https://example.invalid');
+        const fromQuery = parseShowingParam(url.searchParams.get('showing'));
+        if (fromQuery) return fromQuery;
+        const hash = url.hash.replace(/^#/, '');
+        if (!hash || !hash.includes('showing=')) return null;
+        return parseShowingParam(new URLSearchParams(hash).get('showing'));
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Apply scroll/bookmark showing via hash only. Leaves `?label=` / `?img=` alone
+ * and strips legacy `?showing=` so Blogger `video.g` iframes are not reloaded
+ * by parent query-string thrash on blogspot hosts.
+ */
+export function applyShowingToUrl(
+    href: string,
+    showing: string | null,
+): { href: string; changed: boolean; mode: 'hash' } {
+    const url = new URL(href, 'https://example.invalid');
+    const prevHash = url.hash;
+    const hadQueryShowing = url.searchParams.has('showing');
+    url.searchParams.delete('showing');
+
+    if (showing == null || showing === '') {
+        url.hash = '';
+    } else {
+        url.hash = `showing=${encodeURIComponent(showing)}`;
+    }
+
+    const nextHref = `${url.pathname}${url.search}${url.hash}`;
+    const changed = hadQueryShowing || prevHash !== url.hash;
+    return { href: nextHref, changed, mode: 'hash' };
+}
+
 export function isShowingDayOnly(showing: string): boolean {
     return SHOWING_DAY_RE.test(showing);
 }
