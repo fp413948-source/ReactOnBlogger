@@ -4,6 +4,8 @@ import { isImageInLoadWindow, toFullImageUrl } from '../shared/imageUtils';
 
 /** How many neighbours on each side of the focused slide get a real `src`. */
 const GALLERY_LOAD_RADIUS = 1;
+/** Max rate for held Arrow/Space keys (touch / wheel scroll is unaffected). */
+const KEY_NAV_INTERVAL_MS = 500;
 
 interface ImageModalProps {
     /** All image URLs from the post that was clicked. */
@@ -113,9 +115,13 @@ function ImageWithPlaceholder({ src, alt }: { src: string | null; alt: string })
 export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
     const [currentFocusIndex, setCurrentFocusIndex] = useState(0);
     const scrollerRef = useRef<HTMLDivElement>(null);
+    const focusIndexRef = useRef(0);
+    const lastKeyNavAtRef = useRef(0);
     /** Slides that have entered the load window keep their `src` for this modal session. */
     const retainedSrcByIndexRef = useRef<Record<number, string>>({});
     const retainedGalleryKeyRef = useRef('');
+
+    focusIndexRef.current = currentFocusIndex;
 
     // Reset retained URLs when the gallery identity changes (open / new post).
     const galleryKey = `${isOpen}:${imageUrls.join('\0')}`;
@@ -190,9 +196,10 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
         };
     }, [isOpen]);
 
-    // Arrow / Space gallery navigation (replaces ListWithVirtualScroll button scroll).
+    // Arrow / Space gallery navigation (touch / wheel still use native scroll-snap).
     useEffect(() => {
         if (!isOpen) return;
+        lastKeyNavAtRef.current = 0;
 
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
@@ -206,13 +213,21 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
             if (!isDown && !isUp) return;
 
             event.preventDefault();
-            if (isDown) scrollToSlide(currentFocusIndex + 1);
-            if (isUp) scrollToSlide(currentFocusIndex - 1);
+            const now = performance.now();
+            const sinceLast = now - lastKeyNavAtRef.current;
+            // First physical press always steps; held key-repeat is cadence-limited.
+            if (event.repeat && sinceLast < KEY_NAV_INTERVAL_MS) return;
+            lastKeyNavAtRef.current = now;
+
+            const from = focusIndexRef.current;
+            const next = Math.max(0, Math.min(imageUrls.length - 1, from + (isDown ? 1 : -1)));
+            // Instant step avoids stacking smooth scrolls when holding a key.
+            scrollToSlide(next, 'instant');
         };
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen, handleClose, scrollToSlide, currentFocusIndex]);
+    }, [isOpen, handleClose, scrollToSlide, imageUrls.length]);
 
     if (!isOpen) return null;
 
