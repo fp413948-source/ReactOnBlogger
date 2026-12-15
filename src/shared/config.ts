@@ -39,6 +39,50 @@ export interface Config {
 /** Cached config to avoid re-parsing on every getConfig() call. */
 let cachedConfig: Config | null = null;
 
+function readHiddenEnvRaw(): { element: HTMLElement | null; raw: string | undefined } {
+    const element = document.querySelector('#HiddenEnv') as HTMLElement | null;
+    // Prefer getAttribute: dataset can lag/oddly coerce on some Blogger serializations.
+    const raw = element?.getAttribute('data-info') ?? element?.dataset?.info ?? undefined;
+    return { element, raw: raw ?? undefined };
+}
+
+/**
+ * Theme order is: bootstrap widget → huge Blog1 HTML → #HiddenEnv at the end.
+ * A warm jsDelivr cache can execute the module before the parser reaches
+ * HiddenEnv, so getConfig must wait for DOMContentLoaded (and briefly poll).
+ */
+async function waitForHiddenEnv(): Promise<{ element: HTMLElement | null; raw: string | undefined }> {
+    const first = readHiddenEnvRaw();
+    if (first.element && (first.raw?.trim() ?? '') !== '') {
+        return first;
+    }
+
+    if (document.readyState === 'loading') {
+        await new Promise<void>((resolve) => {
+            document.addEventListener('DOMContentLoaded', () => resolve(), { once: true });
+        });
+    }
+
+    const afterDom = readHiddenEnvRaw();
+    if (afterDom.element && (afterDom.raw?.trim() ?? '') !== '') {
+        return afterDom;
+    }
+
+    // Blogger sometimes finishes widgets after DOMContentLoaded.
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+        await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, 50);
+        });
+        const next = readHiddenEnvRaw();
+        if (next.element && (next.raw?.trim() ?? '') !== '') {
+            return next;
+        }
+    }
+
+    return readHiddenEnvRaw();
+}
+
 /**
  * Loads the app configuration from the appropriate source.
  *
@@ -81,18 +125,29 @@ async function loadConfig(): Promise<Config> {
         };
     }
 
-    // Production: parse config from the DOM element injected by Blogger theme.
-    const element = document.querySelector('#HiddenEnv') as HTMLElement | null;
-    const raw = element?.dataset?.info;
-    const parsed: Partial<Config> = raw ? JSON.parse(raw) : {};
+    // Production: wait for #HiddenEnv (may still be below Blog1 while we boot).
+    const { raw } = await waitForHiddenEnv();
+    let parsed: Partial<Config> = {};
+    try {
+        parsed = raw ? JSON.parse(raw) : {};
+    } catch {
+        parsed = {};
+    }
+
+    // Never fall back to another blogspot host — cross-origin fetch is blocked
+    // by CORS, and private blogs 302 to blogin without ACAO.
+    const authorMapFromEnv = (parsed.AUTHOR_MAP_URL ?? '').trim();
+    const main = (parsed.MAIN_POST_SOURCE_URL ?? '').trim();
+    let authorMapUrl = authorMapFromEnv;
+    if (!authorMapUrl && typeof window !== 'undefined' && window.location?.origin) {
+        authorMapUrl = `${window.location.origin}/2026/12/noshow.html`;
+    }
+
     return {
-        MAIN_POST_SOURCE_URL: parsed.MAIN_POST_SOURCE_URL ?? '',
+        MAIN_POST_SOURCE_URL: main,
         APPS_SCRIPT_URL: parsed.APPS_SCRIPT_URL ?? '',
-        // Fall back to the known NO_SHOW permalink when theme HiddenEnv was
-        // pasted before these keys existed (same-origin fetch on the live blog).
-        AUTHOR_MAP_URL: parsed.AUTHOR_MAP_URL
-            || 'https://prova223112.blogspot.com/2026/12/noshow.html',
-        AUTHOR_MAP_POST_ID: parsed.AUTHOR_MAP_POST_ID || '4732512091661955026',
+        AUTHOR_MAP_URL: authorMapUrl,
+        AUTHOR_MAP_POST_ID: parsed.AUTHOR_MAP_POST_ID || '',
         LABELS_CATALOG_URL: parsed.LABELS_CATALOG_URL ?? '',
         LABELS_CATALOG_POST_ID: parsed.LABELS_CATALOG_POST_ID ?? '',
     };

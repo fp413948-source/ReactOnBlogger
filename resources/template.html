@@ -13,6 +13,11 @@
     <title>react_blogger</title>
 </head>
 <body>
+<!-- Config must appear BEFORE the CDN bootstrap: a warm cache can run the
+     module while Blog1 HTML is still parsing if HiddenEnv sits at the bottom. -->
+<div id="HiddenEnv" style="display: none" data-info='
+TO_REPLACE_ENV
+'></div>
 <div id='root'/>
 <div style="display: none">
     <b:section class='sidebar_top' id='sidebar_top' name='Sidebar (Top)'>
@@ -22,32 +27,40 @@
                     <![CDATA[
                     <script>
                     (function () {
-                      var base = 'https://cdn.jsdelivr.net/gh/fp413948-source/ReactOnBlogger@';
-                      var pointer = base + 'svil/dist/version.json';
-                      fetch(pointer)
-                        .then(function (r) {
-                          if (!r.ok) throw new Error('version.json HTTP ' + r.status);
-                          return r.json();
-                        })
-                        .then(function (v) {
-                          if (!v || !v.commit || !v.js || !v.css) {
-                            throw new Error('version.json missing commit/js/css');
-                          }
-                          var root = base + v.commit + '/dist/';
-                          var link = document.createElement('link');
-                          link.rel = 'stylesheet';
-                          link.crossOrigin = 'anonymous';
-                          link.href = root + v.css;
-                          document.head.appendChild(link);
-                          var script = document.createElement('script');
-                          script.type = 'module';
-                          script.crossOrigin = 'anonymous';
-                          script.src = root + v.js;
-                          document.head.appendChild(script);
-                        })
-                        .catch(function (err) {
-                          console.error('ReactOnBlogger bootstrap failed', err);
-                        });
+                      function boot() {
+                        var base = 'https://cdn.jsdelivr.net/gh/fp413948-source/ReactOnBlogger@';
+                        var pointer = base + 'svil/dist/version.json';
+                        fetch(pointer)
+                          .then(function (r) {
+                            if (!r.ok) throw new Error('version.json HTTP ' + r.status);
+                            return r.json();
+                          })
+                          .then(function (v) {
+                            if (!v || !v.commit || !v.js || !v.css) {
+                              throw new Error('version.json missing commit/js/css');
+                            }
+                            var root = base + v.commit + '/dist/';
+                            var link = document.createElement('link');
+                            link.rel = 'stylesheet';
+                            link.crossOrigin = 'anonymous';
+                            link.href = root + v.css;
+                            document.head.appendChild(link);
+                            var script = document.createElement('script');
+                            script.type = 'module';
+                            script.crossOrigin = 'anonymous';
+                            script.src = root + v.js;
+                            document.head.appendChild(script);
+                          })
+                          .catch(function (err) {
+                            console.error('ReactOnBlogger bootstrap failed', err);
+                          });
+                      }
+                      // Defer until HiddenEnv + Blog1 are in the DOM.
+                      if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', boot);
+                      } else {
+                        boot();
+                      }
                     })();
                     </script>
                     ]]>
@@ -86,8 +99,5 @@
     </div>
 
 </div>
-<div id="HiddenEnv" style="display: none" data-info='
-TO_REPLACE_ENV
-'></div>
 </body>
 </html>
