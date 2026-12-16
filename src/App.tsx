@@ -8,7 +8,7 @@
  * - Routes maps URL paths to page components:
  *   • "/" → PostsContainer using the default (internal) source.
  *   • "/post/:postId" → PostDetailPage session-first article view.
- *   • "/labels" → LabelsSearchPage multi-select catalog picker.
+ *   • "/labels" → compact LabelsSearchPage + inline label feed.
  *   • "/source/:sourceType" → PostsContainer with a dynamic source
  *     (e.g., "external" triggers the Apps Script proxy).
  *

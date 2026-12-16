@@ -1,37 +1,44 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
     getLabelsCatalog,
     type CatalogLabel,
 } from '../services/labelsCatalogService.ts';
 import {
     authorsToMap,
-    buildLabelFeedPath,
     getSiteMeta,
     resolveAuthorLabel,
 } from '../services/siteMetaService.ts';
 import { parseLabelParams } from '../shared/utils.ts';
+import { PostsContainer } from './PostsContainer';
 
 /** Fixed row height for windowed catalog rendering (px). */
 const ROW_HEIGHT = 44;
 const OVERSCAN = 8;
+const POPUP_EDGE = 8;
 
 /**
- * Multi-select label picker (`/labels`).
- * Loads the hidden labels catalog, optionally pre-checks `?label=` from the
- * current URL, then navigates to `/?label=A&label=B` (AND search).
- *
- * The catalog list is windowed: only rows near the scrollport mount, so large
- * production catalogs stay usable on mobile.
+ * Compact multi-select label picker (`/labels`).
+ * Typeahead checklist popup + selected chips; Search keeps results on this
+ * route (`/labels?label=…`) and renders the feed inline below.
  */
 export function LabelsSearchPage() {
-    const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const [catalog, setCatalog] = useState<CatalogLabel[]>([]);
     const [authorMap, setAuthorMap] = useState<Record<string, string>>({});
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState('');
     const [selected, setSelected] = useState<string[]>(() => parseLabelParams(searchParams));
+    const [popupOpen, setPopupOpen] = useState(false);
+
+    const inputWrapRef = useRef<HTMLDivElement>(null);
+    const popupRef = useRef<HTMLDivElement>(null);
+    const [popupPos, setPopupPos] = useState({ top: 0, left: 0, width: 0 });
+
+    const activeFeedLabels = useMemo(() => parseLabelParams(searchParams), [searchParams]);
+    const activeFeedKey = activeFeedLabels.join('\0');
+    const showFeed = activeFeedLabels.length > 0;
 
     useEffect(() => {
         let cancelled = false;
@@ -53,19 +60,86 @@ export function LabelsSearchPage() {
         };
     }, []);
 
+    // Sync chips when label query changes (ignore unrelated params like ?img=).
+    useEffect(() => {
+        setSelected(activeFeedKey ? activeFeedKey.split('\0') : []);
+    }, [activeFeedKey]);
+
+    const filterQuery = filter.trim();
+
+    /** Full catalog ordered by post frequency (highest first), same as the old always-on list. */
+    const catalogByFrequency = useMemo(() => {
+        return [...catalog].sort((a, b) => {
+            const countDiff = (b.count ?? 0) - (a.count ?? 0);
+            if (countDiff !== 0) return countDiff;
+            return a.name.localeCompare(b.name);
+        });
+    }, [catalog]);
+
     const filtered = useMemo(() => {
-        const q = filter.trim().toLowerCase();
-        if (!q) return catalog;
-        return catalog.filter((entry) => {
+        const q = filterQuery.toLowerCase();
+        if (!q) return catalogByFrequency;
+        return catalogByFrequency.filter((entry) => {
             const display = resolveAuthorLabel(entry.name, authorMap);
             return (
                 entry.name.toLowerCase().includes(q)
                 || display.toLowerCase().includes(q)
             );
         });
-    }, [catalog, filter, authorMap]);
+    }, [catalogByFrequency, filterQuery, authorMap]);
 
     const selectedSet = useMemo(() => new Set(selected), [selected]);
+
+    const openPopup = () => {
+        if (!loading && catalog.length > 0) setPopupOpen(true);
+    };
+
+    const repositionPopup = () => {
+        const anchor = inputWrapRef.current?.getBoundingClientRect();
+        if (!anchor) return;
+        const vw = window.innerWidth;
+        const width = Math.min(anchor.width, vw - POPUP_EDGE * 2);
+        let left = anchor.left;
+        if (left + width > vw - POPUP_EDGE) left = vw - POPUP_EDGE - width;
+        if (left < POPUP_EDGE) left = POPUP_EDGE;
+        setPopupPos({
+            top: anchor.bottom + POPUP_EDGE,
+            left,
+            width,
+        });
+    };
+
+    useLayoutEffect(() => {
+        if (!popupOpen) return;
+        repositionPopup();
+    }, [popupOpen, filtered.length]);
+
+    useEffect(() => {
+        if (!popupOpen) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setPopupOpen(false);
+                setFilter('');
+            }
+        };
+        const onPointerDown = (event: PointerEvent) => {
+            const target = event.target as Node;
+            if (inputWrapRef.current?.contains(target)) return;
+            if (popupRef.current?.contains(target)) return;
+            setPopupOpen(false);
+            setFilter('');
+        };
+        window.addEventListener('keydown', onKeyDown);
+        window.addEventListener('pointerdown', onPointerDown);
+        window.addEventListener('scroll', repositionPopup, true);
+        window.addEventListener('resize', repositionPopup);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('pointerdown', onPointerDown);
+            window.removeEventListener('scroll', repositionPopup, true);
+            window.removeEventListener('resize', repositionPopup);
+        };
+    }, [popupOpen]);
 
     const toggle = (name: string) => {
         setSelected((prev) => (
@@ -76,85 +150,129 @@ export function LabelsSearchPage() {
     };
 
     const runSearch = () => {
-        navigate(buildLabelFeedPath(selected));
+        if (selected.length === 0) return;
+        const next = new URLSearchParams();
+        for (const label of selected) {
+            const trimmed = label.trim();
+            if (trimmed) next.append('label', trimmed);
+        }
+        // Drop gallery/showing leftovers; keep the picker route.
+        setSearchParams(next, { replace: false });
+        setFilter('');
+        setPopupOpen(false);
+    };
+
+    const clearAll = () => {
+        setSelected([]);
+        setFilter('');
+        setPopupOpen(false);
+        if (activeFeedLabels.length > 0 || searchParams.toString() !== '') {
+            setSearchParams({}, { replace: true });
+        }
     };
 
     return (
-        <section className="mb-8 border border-ink-border bg-ink-elevated rounded-ink p-4 sm:p-6 text-ink-text text-left">
-            <header className="mb-5 border-b border-ink-border pb-4">
-                <h1 className="m-0 mb-2 font-display text-2xl sm:text-3xl font-semibold tracking-tight">
-                    Labels
-                </h1>
-                <p className="m-0 text-ink-muted text-sm">
-                    Select one or more labels, then search (AND).
-                </p>
-            </header>
+        <div className="text-ink-text">
+            <section className="mb-4 border border-ink-border bg-ink-elevated rounded-ink p-3 sm:p-4">
+                <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 sm:items-center">
+                    <div ref={inputWrapRef} className="relative flex-1 min-w-0">
+                        <input
+                            type="search"
+                            value={filter}
+                            onChange={(event) => {
+                                setFilter(event.target.value);
+                                openPopup();
+                            }}
+                            onFocus={openPopup}
+                            onClick={openPopup}
+                            placeholder="Add labels…"
+                            className="ink-input w-full"
+                            aria-label="Add labels"
+                            aria-expanded={popupOpen}
+                            aria-controls={popupOpen ? 'labels-typeahead' : undefined}
+                            autoComplete="off"
+                        />
+                    </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 mb-4">
-                <input
-                    type="search"
-                    value={filter}
-                    onChange={(event) => setFilter(event.target.value)}
-                    placeholder="Filter labels…"
-                    className="ink-input flex-1"
-                    aria-label="Filter labels"
-                />
-                <div className="flex gap-2 shrink-0">
-                    <button
-                        type="button"
-                        className="ink-btn ink-btn--primary"
-                        onClick={runSearch}
-                        disabled={selected.length === 0}
-                    >
-                        Search
-                    </button>
-                    <button
-                        type="button"
-                        className="ink-btn"
-                        onClick={() => setSelected([])}
-                        disabled={selected.length === 0}
-                    >
-                        Clear
-                    </button>
+                    <div className="flex gap-2 shrink-0">
+                        <button
+                            type="button"
+                            className="ink-btn ink-btn--primary"
+                            onClick={runSearch}
+                            disabled={selected.length === 0}
+                        >
+                            Search
+                        </button>
+                        <button
+                            type="button"
+                            className="ink-btn"
+                            onClick={clearAll}
+                            disabled={selected.length === 0 && !showFeed}
+                        >
+                            Clear
+                        </button>
+                    </div>
                 </div>
-            </div>
 
-            {selected.length > 0 && (
-                <div className="flex flex-wrap gap-2 mb-4" aria-label="Selected labels">
-                    {selected.map((name) => {
-                        const display = resolveAuthorLabel(name, authorMap);
-                        return (
-                            <button
-                                key={name}
-                                type="button"
-                                className="ink-label"
-                                onClick={() => toggle(name)}
-                                title={display !== name ? name : undefined}
-                            >
-                                {display} ×
-                            </button>
-                        );
-                    })}
-                </div>
+                {selected.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mt-3" aria-label="Selected labels">
+                        {selected.map((name) => {
+                            const display = resolveAuthorLabel(name, authorMap);
+                            return (
+                                <button
+                                    key={name}
+                                    type="button"
+                                    className="ink-label"
+                                    onClick={() => toggle(name)}
+                                    title={display !== name ? name : undefined}
+                                >
+                                    {display} ×
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {loading && (
+                    <p className="m-0 mt-3 text-ink-muted text-sm">Loading labels…</p>
+                )}
+                {!loading && catalog.length === 0 && (
+                    <p className="m-0 mt-3 text-ink-muted text-sm">No labels catalog available.</p>
+                )}
+            </section>
+
+            {popupOpen && createPortal(
+                <div
+                    ref={popupRef}
+                    id="labels-typeahead"
+                    style={{
+                        position: 'fixed',
+                        top: popupPos.top,
+                        left: popupPos.left,
+                        width: popupPos.width,
+                        zIndex: 60,
+                    }}
+                    className="rounded-ink border border-ink-strong bg-ink-panel shadow-lg overflow-hidden"
+                >
+                    {filtered.length === 0 ? (
+                        <p className="m-0 px-3 py-3 text-ink-muted text-sm">
+                            No labels match the filter.
+                        </p>
+                    ) : (
+                        <VirtualCatalogList
+                            items={filtered}
+                            selectedSet={selectedSet}
+                            authorMap={authorMap}
+                            onToggle={toggle}
+                            maxHeightClass="max-h-[min(16rem,40vh)]"
+                        />
+                    )}
+                </div>,
+                document.body,
             )}
 
-            {loading ? (
-                <p className="m-0 text-ink-muted">Loading labels…</p>
-            ) : catalog.length === 0 ? (
-                <p className="m-0 text-ink-muted">No labels catalog available.</p>
-            ) : filtered.length === 0 ? (
-                <p className="m-0 px-3 py-4 text-ink-muted text-sm border border-ink-border rounded-ink bg-ink-bg">
-                    No labels match the filter.
-                </p>
-            ) : (
-                <VirtualCatalogList
-                    items={filtered}
-                    selectedSet={selectedSet}
-                    authorMap={authorMap}
-                    onToggle={toggle}
-                />
-            )}
-        </section>
+            {showFeed && <PostsContainer />}
+        </div>
     );
 }
 
@@ -163,11 +281,13 @@ function VirtualCatalogList({
     selectedSet,
     authorMap,
     onToggle,
+    maxHeightClass = 'max-h-[min(28rem,60vh)]',
 }: {
     items: CatalogLabel[];
     selectedSet: Set<string>;
     authorMap: Record<string, string>;
     onToggle: (name: string) => void;
+    maxHeightClass?: string;
 }) {
     const scrollerRef = useRef<HTMLDivElement>(null);
     const [scrollTop, setScrollTop] = useState(0);
@@ -200,7 +320,7 @@ function VirtualCatalogList({
     return (
         <div
             ref={scrollerRef}
-            className="max-h-[min(28rem,60vh)] overflow-y-auto border border-ink-border rounded-ink bg-ink-bg"
+            className={`${maxHeightClass} overflow-y-auto bg-ink-bg`}
             role="listbox"
             aria-multiselectable="true"
             aria-label="Catalog labels"
