@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
     getLabelsCatalog,
@@ -12,10 +12,17 @@ import {
 } from '../services/siteMetaService.ts';
 import { parseLabelParams } from '../shared/utils.ts';
 
+/** Fixed row height for windowed catalog rendering (px). */
+const ROW_HEIGHT = 44;
+const OVERSCAN = 8;
+
 /**
  * Multi-select label picker (`/labels`).
  * Loads the hidden labels catalog, optionally pre-checks `?label=` from the
  * current URL, then navigates to `/?label=A&label=B` (AND search).
+ *
+ * The catalog list is windowed: only rows near the scrollport mount, so large
+ * production catalogs stay usable on mobile.
  */
 export function LabelsSearchPage() {
     const navigate = useNavigate();
@@ -57,6 +64,8 @@ export function LabelsSearchPage() {
             );
         });
     }, [catalog, filter, authorMap]);
+
+    const selectedSet = useMemo(() => new Set(selected), [selected]);
 
     const toggle = (name: string) => {
         setSelected((prev) => (
@@ -133,45 +142,106 @@ export function LabelsSearchPage() {
                 <p className="m-0 text-ink-muted">Loading labels…</p>
             ) : catalog.length === 0 ? (
                 <p className="m-0 text-ink-muted">No labels catalog available.</p>
+            ) : filtered.length === 0 ? (
+                <p className="m-0 px-3 py-4 text-ink-muted text-sm border border-ink-border rounded-ink bg-ink-bg">
+                    No labels match the filter.
+                </p>
             ) : (
-                <ul
-                    className="m-0 list-none p-0 max-h-[min(28rem,60vh)] overflow-y-auto border border-ink-border divide-y divide-ink-border rounded-ink bg-ink-bg"
-                    role="listbox"
-                    aria-multiselectable="true"
-                    aria-label="Catalog labels"
-                >
-                    {filtered.map((entry) => {
-                        const checked = selected.includes(entry.name);
-                        const display = resolveAuthorLabel(entry.name, authorMap);
-                        return (
-                            <li key={entry.name}>
-                                <label className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-ink-panel transition-colors">
-                                    <input
-                                        type="checkbox"
-                                        checked={checked}
-                                        onChange={() => toggle(entry.name)}
-                                        className="accent-[var(--accent)]"
-                                    />
-                                    <span className="flex-1 font-medium text-ink-text">
-                                        {display}
-                                        {display !== entry.name ? (
-                                            <span className="ml-2 text-ink-faint text-xs font-normal">
-                                                ({entry.name})
-                                            </span>
-                                        ) : null}
-                                    </span>
-                                    {typeof entry.count === 'number' ? (
-                                        <span className="text-ink-faint text-sm">({entry.count})</span>
-                                    ) : null}
-                                </label>
-                            </li>
-                        );
-                    })}
-                    {filtered.length === 0 && (
-                        <li className="px-3 py-4 text-ink-muted text-sm">No labels match the filter.</li>
-                    )}
-                </ul>
+                <VirtualCatalogList
+                    items={filtered}
+                    selectedSet={selectedSet}
+                    authorMap={authorMap}
+                    onToggle={toggle}
+                />
             )}
         </section>
+    );
+}
+
+function VirtualCatalogList({
+    items,
+    selectedSet,
+    authorMap,
+    onToggle,
+}: {
+    items: CatalogLabel[];
+    selectedSet: Set<string>;
+    authorMap: Record<string, string>;
+    onToggle: (name: string) => void;
+}) {
+    const scrollerRef = useRef<HTMLDivElement>(null);
+    const [scrollTop, setScrollTop] = useState(0);
+    const [viewportH, setViewportH] = useState(ROW_HEIGHT * 10);
+
+    useLayoutEffect(() => {
+        const el = scrollerRef.current;
+        if (!el) return;
+        const sync = () => {
+            setScrollTop(el.scrollTop);
+            setViewportH(el.clientHeight || ROW_HEIGHT * 10);
+        };
+        sync();
+        const ro = typeof ResizeObserver !== 'undefined'
+            ? new ResizeObserver(() => sync())
+            : null;
+        ro?.observe(el);
+        el.addEventListener('scroll', sync, { passive: true });
+        return () => {
+            ro?.disconnect();
+            el.removeEventListener('scroll', sync);
+        };
+    }, [items.length]);
+
+    const start = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+    const visible = Math.ceil(viewportH / ROW_HEIGHT) + OVERSCAN * 2;
+    const end = Math.min(items.length, start + visible);
+    const slice = items.slice(start, end);
+
+    return (
+        <div
+            ref={scrollerRef}
+            className="max-h-[min(28rem,60vh)] overflow-y-auto border border-ink-border rounded-ink bg-ink-bg"
+            role="listbox"
+            aria-multiselectable="true"
+            aria-label="Catalog labels"
+        >
+            <ul
+                className="m-0 list-none p-0 relative"
+                style={{ height: items.length * ROW_HEIGHT }}
+            >
+                {slice.map((entry, offset) => {
+                    const index = start + offset;
+                    const checked = selectedSet.has(entry.name);
+                    const display = resolveAuthorLabel(entry.name, authorMap);
+                    return (
+                        <li
+                            key={entry.name}
+                            className="absolute left-0 right-0 border-b border-ink-border box-border"
+                            style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
+                        >
+                            <label className="flex items-center gap-3 h-full px-3 cursor-pointer hover:bg-ink-panel transition-colors">
+                                <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => onToggle(entry.name)}
+                                    className="accent-[var(--accent)]"
+                                />
+                                <span className="flex-1 min-w-0 font-medium text-ink-text truncate">
+                                    {display}
+                                    {display !== entry.name ? (
+                                        <span className="ml-2 text-ink-faint text-xs font-normal">
+                                            ({entry.name})
+                                        </span>
+                                    ) : null}
+                                </span>
+                                {typeof entry.count === 'number' ? (
+                                    <span className="text-ink-faint text-sm shrink-0">({entry.count})</span>
+                                ) : null}
+                            </label>
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
     );
 }
