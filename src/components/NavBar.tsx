@@ -19,7 +19,7 @@ const navLinkStyles = [
 
 /**
  * Top navigation bar:
- * - Brand / Home → `/` with feed reset
+ * - Brand → `/` with feed reset
  * - Curated FAV / NEW / Type dropdowns from the NO_SHOW site-meta post
  * - Labels → `/labels` multi-select picker
  * - Follow → `/source/external`
@@ -27,6 +27,8 @@ const navLinkStyles = [
  * Dropdown menus are portaled to `document.body` so they are not clipped by
  * CollapsibleHeader's `overflow: hidden` collapse shell.
  */
+const BRAND_LABEL = 'BlogAsArchive';
+
 export function NavBar() {
     const navigate = useNavigate();
     const [nav, setNav] = useState<SiteNav>(EMPTY_NAV);
@@ -48,22 +50,15 @@ export function NavBar() {
 
 
     return (
-        <nav className="border-b border-ink-border bg-transparent py-3 flex justify-between items-end flex-wrap gap-x-6 gap-y-3 text-ink-text">
+        <nav className="border-b border-ink-border bg-transparent py-3 flex flex-col items-center gap-y-3 md:flex-row md:justify-between md:items-end md:gap-x-6 text-ink-text">
             <Link
                 to="/"
-                className="font-display text-2xl sm:text-3xl font-semibold tracking-tight no-underline text-ink-text hover:text-ink-accent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-ink"
+                className="font-display text-[1.375rem] sm:text-[1.75rem] font-semibold tracking-tight no-underline text-ink-text hover:text-ink-accent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-ink"
                 onClick={goHome}
             >
-                REACT On Blogger
+                {BRAND_LABEL}
             </Link>
-            <div className="flex gap-1 sm:gap-2 items-center flex-wrap justify-end">
-                <Link
-                    to="/"
-                    className={navLinkStyles}
-                    onClick={goHome}
-                >
-                    Home
-                </Link>
+            <div className="flex gap-1 sm:gap-2 items-center flex-wrap justify-center md:justify-end">
                 <NavDropdown label="FAV" items={nav.fav} />
                 <NavDropdown label="NEW" items={nav.new} />
                 <NavDropdown label="Type" items={nav.type} />
@@ -78,20 +73,46 @@ export function NavBar() {
     );
 }
 
+const MENU_EDGE = 8;
+
+/** Prefer right-align to the trigger, then clamp so the menu stays in the viewport. */
+function computeMenuPos(
+    button: DOMRect,
+    menuWidth: number,
+): { top: number; right: number } {
+    const top = button.bottom + MENU_EDGE;
+    const vw = window.innerWidth;
+    const maxWidth = Math.max(0, vw - MENU_EDGE * 2);
+    const width = Math.min(menuWidth > 0 ? menuWidth : 0, maxWidth);
+    // Align menu's right edge with the button's right edge.
+    let right = vw - button.right;
+    if (width > 0) {
+        const left = vw - right - width;
+        if (left < MENU_EDGE) {
+            right = vw - width - MENU_EDGE;
+        }
+    }
+    right = Math.min(Math.max(right, MENU_EDGE), vw - MENU_EDGE);
+    return { top, right };
+}
+
 function NavDropdown({ label, items }: { label: string; items: NavEntry[] }) {
     const [open, setOpen] = useState(false);
     const buttonRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const [menuPos, setMenuPos] = useState({ top: 0, right: 0 });
 
+    const reposition = () => {
+        if (!buttonRef.current) return;
+        const button = buttonRef.current.getBoundingClientRect();
+        const menuWidth = menuRef.current?.getBoundingClientRect().width ?? 0;
+        setMenuPos(computeMenuPos(button, menuWidth));
+    };
+
     useLayoutEffect(() => {
-        if (!open || !buttonRef.current) return;
-        const rect = buttonRef.current.getBoundingClientRect();
-        setMenuPos({
-            top: rect.bottom + 8,
-            right: Math.max(8, window.innerWidth - rect.right),
-        });
-    }, [open]);
+        if (!open) return;
+        reposition();
+    }, [open, items]);
 
     useEffect(() => {
         if (!open) return;
@@ -104,23 +125,15 @@ function NavDropdown({ label, items }: { label: string; items: NavEntry[] }) {
             if (menuRef.current?.contains(target)) return;
             setOpen(false);
         };
-        const onReposition = () => {
-            if (!buttonRef.current) return;
-            const rect = buttonRef.current.getBoundingClientRect();
-            setMenuPos({
-                top: rect.bottom + 8,
-                right: Math.max(8, window.innerWidth - rect.right),
-            });
-        };
         window.addEventListener('keydown', onKeyDown);
         window.addEventListener('pointerdown', onPointerDown);
-        window.addEventListener('scroll', onReposition, true);
-        window.addEventListener('resize', onReposition);
+        window.addEventListener('scroll', reposition, true);
+        window.addEventListener('resize', reposition);
         return () => {
             window.removeEventListener('keydown', onKeyDown);
             window.removeEventListener('pointerdown', onPointerDown);
-            window.removeEventListener('scroll', onReposition, true);
-            window.removeEventListener('resize', onReposition);
+            window.removeEventListener('scroll', reposition, true);
+            window.removeEventListener('resize', reposition);
         };
     }, [open]);
 
