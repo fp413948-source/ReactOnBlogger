@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent, UIEvent } from 'react';
 import { isImageInLoadWindow, toFullImageUrl } from '../shared/imageUtils';
+import { isImageZoomed } from '../shared/imageZoom';
+import { useImageModalZoom } from './useImageModalZoom';
 
 /** How many neighbours on each side of the focused slide get a real `src`. */
 const GALLERY_LOAD_RADIUS = 1;
@@ -45,7 +47,19 @@ function ImagePlaceholder({ size }: { size: number }) {
  * When `src` is null the slide stays empty (no network request) — used for
  * gallery slides that have never entered the nearby load window.
  */
-function ImageWithPlaceholder({ src, alt }: { src: string | null; alt: string }) {
+function ImageWithPlaceholder({
+    src,
+    alt,
+    zoomScale = 1,
+    zoomX = 0,
+    zoomY = 0,
+}: {
+    src: string | null;
+    alt: string;
+    zoomScale?: number;
+    zoomX?: number;
+    zoomY?: number;
+}) {
     const [loaded, setLoaded] = useState(false);
     const imgRef = useRef<HTMLImageElement>(null);
     const onLoadFiredRef = useRef(false);
@@ -72,6 +86,7 @@ function ImageWithPlaceholder({ src, alt }: { src: string | null; alt: string })
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                overflow: 'hidden',
             }}
         >
             {(!src || !loaded) && <ImagePlaceholder size={48} />}
@@ -94,6 +109,9 @@ function ImageWithPlaceholder({ src, alt }: { src: string | null; alt: string })
                         borderRadius: '2px',
                         opacity: loaded ? 1 : 0,
                         transition: 'opacity 0.15s ease-out',
+                        transform: `translate(${zoomX}px, ${zoomY}px) scale(${zoomScale})`,
+                        transformOrigin: 'center center',
+                        willChange: isImageZoomed(zoomScale) ? 'transform' : undefined,
                     }}
                 />
             ) : null}
@@ -111,6 +129,8 @@ function ImageWithPlaceholder({ src, alt }: { src: string | null; alt: string })
  *   for the modal session so scrolling back does not remount / reload.
  * - Browser Back is owned by the parent via a pushed `?img=1` history entry;
  *   this component only calls `onClose` (X / overlay / Escape).
+ * - Pinch / wheel / double-tap zoom the focused image only. While zoomed,
+ *   snap-scroll and arrow navigation stay off so a pan cannot change slides.
  */
 export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
     const [currentFocusIndex, setCurrentFocusIndex] = useState(0);
@@ -120,8 +140,24 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
     /** Slides that have entered the load window keep their `src` for this modal session. */
     const retainedSrcByIndexRef = useRef<Record<number, string>>({});
     const retainedGalleryKeyRef = useRef('');
+    const { zoom, zoomed } = useImageModalZoom({
+        isOpen,
+        scrollerRef,
+        focusIndex: currentFocusIndex,
+    });
+    const zoomedRef = useRef(zoomed);
+    zoomedRef.current = zoomed;
 
     focusIndexRef.current = currentFocusIndex;
+
+    // Keep the focused slide parked while zoomed so a stray scroll cannot
+    // reveal the neighbouring image under a magnified bitmap.
+    useEffect(() => {
+        if (!zoomed) return;
+        const el = scrollerRef.current;
+        if (!el) return;
+        el.scrollTop = currentFocusIndex * (el.clientHeight || 1);
+    }, [zoomed, currentFocusIndex]);
 
     // Reset retained URLs when the gallery identity changes (open / new post).
     const galleryKey = `${isOpen}:${imageUrls.join('\0')}`;
@@ -149,6 +185,8 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
     }, [onClose]);
 
     const scrollToSlide = useCallback((index: number, behavior: ScrollBehavior = 'smooth') => {
+        // Zoomed pan must never become a slide change.
+        if (zoomedRef.current) return;
         const el = scrollerRef.current;
         if (!el) return;
         const clamped = Math.max(0, Math.min(imageUrls.length - 1, index));
@@ -213,6 +251,8 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
             if (!isDown && !isUp) return;
 
             event.preventDefault();
+            // Leave gallery movement fully idle while the image is magnified.
+            if (zoomedRef.current) return;
             const now = performance.now();
             const sinceLast = now - lastKeyNavAtRef.current;
             // First physical press always steps; held key-repeat is cadence-limited.
@@ -240,6 +280,11 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
     const handleScroll = (event: UIEvent<HTMLDivElement>) => {
         const el = event.currentTarget;
         const slide = el.clientHeight || 1;
+        // Overflow is locked while zoomed; pin the current slide and skip nav.
+        if (zoomedRef.current) {
+            el.scrollTop = focusIndexRef.current * slide;
+            return;
+        }
         const next = Math.max(0, Math.min(imageUrls.length - 1, Math.round(el.scrollTop / slide)));
         setCurrentFocusIndex(next);
     };
@@ -311,12 +356,13 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
                     height: '100%',
                     display: 'flex',
                     flexDirection: 'column',
-                    overflowY: 'auto',
+                    overflowY: zoomed ? 'hidden' : 'auto',
                     overscrollBehavior: 'contain',
-                    touchAction: 'pan-y',
-                    scrollSnapType: 'y mandatory',
+                    touchAction: zoomed ? 'none' : 'pan-y',
+                    scrollSnapType: zoomed ? 'none' : 'y mandatory',
                     WebkitOverflowScrolling: 'touch',
                     outline: 'none',
+                    cursor: zoomed ? 'grab' : undefined,
                 }}
             >
                 {imageUrls.map((imageUrl, index) => (
@@ -335,6 +381,9 @@ export function ImageModal({ imageUrls, isOpen, onClose }: ImageModalProps) {
                         <ImageWithPlaceholder
                             src={retainedSrcByIndex[index] ?? null}
                             alt={`Full size image ${index + 1}`}
+                            zoomScale={index === currentFocusIndex ? zoom.scale : 1}
+                            zoomX={index === currentFocusIndex ? zoom.x : 0}
+                            zoomY={index === currentFocusIndex ? zoom.y : 0}
                         />
                     </div>
                 ))}
